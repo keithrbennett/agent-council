@@ -482,7 +482,7 @@ LICENSE.txt
 REVIEW_NOTES.md          # settled review findings; not shipped in the gem
 CONTRIBUTING.md          # contribution process; not shipped in the gem
 agent-council.gemspec
-exe/                     # executable entry points; nearly all code lives in lib/
+exe/                     # executable entry points; each calls a main in lib/
   agent-council
   agent-council-ps       # helper: list running councils, their agents, and their commands
   pi-models              # helper: list models available to pi
