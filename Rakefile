@@ -49,7 +49,8 @@ task security: 'security:all'
 # One line per workflow and event (push, pull_request, schedule), since
 # the newest run alone would let the Security workflow's quick success, or
 # a later scheduled run's, hide a failure.
-desc "Show the CI status of HEAD's commit, with the logs of any failed jobs"
+desc "Show the CI status of HEAD's commit (or, if it has no runs, of the newest run's commit on its " \
+  'branch or main), with the logs of any failed jobs'
 task :ci do
   require 'json'
   require 'open3'
@@ -63,16 +64,48 @@ task :ci do
     abort 'rake ci needs the GitHub CLI, gh: https://cli.github.com/'
   end
 
-  sha, status = Open3.capture2('git', 'rev-parse', 'HEAD')
-  abort "Can't find HEAD's commit" unless status.success?
+  git = ->(*args) do
+    out, _err, status = Open3.capture3('git', *args)
+    status.success? ? out.strip : nil
+  end
+  # The commit's abbreviated ID, as long as core.abbrev makes it, and
+  # subject; or, for a commit this clone doesn't have, as one not fetched
+  # yet, its first 7 characters and a note saying so.
+  describe = ->(sha) { git.call('log', '-1', '--format=%h %s', sha) || "#{sha[0, 7]} (not in this clone)" }
+  runs_for = ->(sha) do
+    JSON.parse(gh.call('run', 'list', '--commit', sha, '--limit', '100',
+      '--json', 'databaseId,workflowName,event,status,conclusion,url,createdAt'))
+  end
+
+  sha, err, status = Open3.capture3('git', 'rev-parse', 'HEAD')
+  # git's first line says why; the rest, if any, is usage advice.
+  abort "Can't find HEAD's commit: #{err.lines.first.to_s.strip}" unless status.success?
   sha = sha.strip
-  puts "CI for #{`git log -1 --format='%h %s' #{sha}`.strip}"
-  runs = JSON.parse(gh.call('run', 'list', '--commit', sha, '--limit', '100',
-    '--json', 'databaseId,workflowName,event,status,conclusion,url,createdAt'))
-  if runs.empty?
-    abort "  No runs for this commit. Either it hasn't been pushed, GitHub hasn't\n  " \
+  puts "CI for #{describe.call(sha)}"
+  runs = runs_for.call(sha)
+  head_has_runs = !runs.empty?
+  unless head_has_runs
+    puts "  No runs for this commit. Either it hasn't been pushed, GitHub hasn't\n  " \
       "started its runs yet, or it was never the head commit of a push or pull\n  " \
       'request to main, which is what the workflows run for.'
+    # The current branch, then main, which the workflows run for, since a
+    # branch pushed only to backup, say, has no runs. abbrev-ref gives
+    # "HEAD" for a detached HEAD.
+    branches = [git.call('rev-parse', '--abbrev-ref', 'HEAD'), 'main'].compact.uniq - ['HEAD']
+    branch, newest = branches.lazy.filter_map do |name|
+      run = JSON.parse(gh.call('run', 'list', '--branch', name, '--limit', '1',
+        '--json', 'headSha,createdAt')).first
+      [name, run] unless run.nil? || run['headSha'].to_s.empty?
+    end.first
+    abort "  No runs for #{branches.join(' or ')} either." unless newest
+
+    sha = newest['headSha']
+    label = describe.call(sha)
+    # Its date, since a quiet branch's newest run may be old.
+    puts "\nThe newest run on #{branch}, started #{newest['createdAt']}, is for this commit:",
+      "CI for #{label}"
+    runs = runs_for.call(sha)
+    abort "  gh lists no runs for #{label[/\S+/]}, though." if runs.empty?
   end
 
   latest = runs.group_by { |run| run.values_at('workflowName', 'event') }
@@ -106,5 +139,6 @@ task :ci do
   summary = []
   summary << "Failed: #{failed.map { |run| names[run] }.join(', ')}" unless failed.empty?
   summary << "Not finished: #{unfinished.map { |run| names[run] }.join(', ')}" unless unfinished.empty?
+  summary << "HEAD's commit has no runs; these are for #{label[/\S+/]}" unless head_has_runs
   abort "\n#{summary.join("\n")}" unless summary.empty?
 end
