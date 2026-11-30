@@ -57,6 +57,14 @@
   It tells agents not to report what that file, if the repository has
   one, records as an accepted risk or non-issue, unless the
   changes make it worse or its reasoning no longer holds.
+- **The test-coverage-analysis sample prompt prefers the cov-loupe MCP
+  server**, now that agents get your MCP servers, and falls back to the
+  CLI when the server is unavailable or its calls are refused. It no
+  longer depends on a cov-loupe version: it describes each check by what
+  it shows and has the agent take cov-loupe's option and field names from
+  its help, tool schemas, and output. It's now based on cov-loupe's own
+  copy of the prompt; agents still give the report as their final
+  message.
 
 ## 0.3.0 (2026-11-20)
 

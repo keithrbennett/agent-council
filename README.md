@@ -679,7 +679,7 @@ agent-council \
 - `examples/prompts/test-coverage-analysis-prompt.md` — a line-coverage
   analysis organized by the logical parts of the system, with gaps ranked by
   risk and a ready-to-use prompt for each recommended fix. It reads
-  SimpleCov's `coverage/coverage.json` through
+  SimpleCov's coverage data through
   [cov-loupe](https://github.com/keithrbennett/cov-loupe) and runs no tests,
   so run your full test suite first; it stops with an error if the coverage
   data looks out of date.

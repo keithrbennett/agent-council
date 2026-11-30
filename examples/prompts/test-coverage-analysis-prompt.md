@@ -8,8 +8,8 @@ gaps by risk. It never asks for input, so it also works headless (e.g.
 
 **Requirement:** run your full test suite (every suite that feeds SimpleCov)
 first, make sure it passes, and don't change source or test files until the
-analysis finishes. The prompt does not run tests; it reads the existing
-`coverage.json` and refuses to start if that file looks out of date. This lets
+analysis finishes. The prompt does not run tests; it reads the coverage file
+that run left and refuses to start if that file looks out of date. This lets
 several agents run it concurrently against the same coverage data.
 
 ---
@@ -33,7 +33,7 @@ Before you begin the analysis:
 3. If `git status` shows uncommitted changes, include them in the analysis:
    analyze the working tree as it is, and list the `git status` details
    immediately after the commit citation.
-4. Analyze the files git would consider part of the project: tracked files
+4. Analyze the files git would consider part of the project: git-tracked files
    plus new files not yet added, excluding anything git ignores
    (`git ls-files --cached --others --exclude-standard`). Mark the untracked
    files in the `git status` details.
@@ -44,12 +44,20 @@ Before you begin the analysis:
 - Your task is to produce a report of line coverage **organized by the logical
   parts of the system**, not just a per-file list, and to judge where the gaps
   actually matter.
-- Get every coverage number from cov-loupe. Do not read `coverage.json`
+- Get every coverage number from cov-loupe. Do not read the coverage file
   directly, and do not estimate coverage by reading tests. Aggregating
   cov-loupe's per-line output into area totals is expected (see Step 4).
-- Use the cov-loupe CLI (`cov-loupe`, or `bundle exec cov-loupe` if it is in
-  the Gemfile; run `cov-loupe --help` for usage), adding `-m cli -fJ` for JSON
-  output.
+- Prefer the cov-loupe MCP server. If it is unavailable, or its calls are
+  refused, use the CLI (`cov-loupe`, or `bundle exec cov-loupe` if it is in
+  the Gemfile). Every command needs a subcommand, such as `list`; ask for
+  JSON output (`-f J`). If the CLI rejects the subcommand because it is in
+  MCP mode (COV_LOUPE_OPTS can select it), put `-m cli` before the
+  subcommand. Say in the report which interface you used, and which
+  cov-loupe version.
+- cov-loupe's options, tool parameters, and field names differ between
+  versions. The names below, such as `not_in_coverage_files`, are examples
+  from one version; take the real ones from the MCP tool schemas or from
+  `cov-loupe --help`, and from the output itself.
 - Use source and test files only to define the logical areas and to judge the
   importance of uncovered code.
 - Do not run the test suite, and do not modify source files, test files, or
@@ -71,20 +79,22 @@ error, not a report.
 
 1. Find the SimpleCov configuration (`.simplecov`, `spec/spec_helper.rb`,
    `test/test_helper.rb`, or wherever the project starts SimpleCov) and the
-   coverage file (`coverage/coverage.json` unless the configuration or the
-   invocation says otherwise). The file must exist and be written by
-   SimpleCov 1.x. Record its path, size in bytes, and modification time (in
+   coverage file: the file cov-loupe reads (`cov-loupe --help` gives its
+   default location), unless the configuration or the invocation names
+   another. The file must exist. Record its path, size in bytes, and modification time (in
    UTC) from the file system (e.g. `ls -l` or `stat`); this metadata is not
    coverage data, so reading it is allowed.
-2. Run the project totals with the tracked globs from Step 2
-   (`cov-loupe -m cli -fJ -g '<globs>' totals`) and the file list with the
-   same globs (`cov-loupe -m cli -fJ -g '<globs>' list`). `timestamp_status`
-   must be `ok`, and `newer_files`, `deleted_files`, `length_mismatch_files`,
-   `unreadable_files`, and `skipped_files` must all be empty. These show
-   whether source files changed after the run.
+2. Run the project totals (`project_coverage_totals` /
+   `cov-loupe totals`) and the file list (`project_coverage` /
+   `cov-loupe list`), each limited to the file globs from Step 2. The
+   output's staleness fields must report no problem: the timestamp status
+   must be ok, and the lists of files that are newer than the coverage
+   data, deleted, of mismatched length, unreadable, or skipped (e.g.
+   `newer_files`, `deleted_files`) must all be empty. These show whether
+   source files changed after the run.
 3. No test, fixture, or configuration file may be newer than the coverage
    file, since cov-loupe checks only source files. For example:
-   `find spec test features Gemfile.lock .rspec .simplecov -newer coverage/coverage.json`
+   `find spec test features Gemfile.lock .rspec .simplecov -newer <coverage file>`
    (adjusted to the paths that exist). Include directories in the search,
    not just files, so that deleted test files show up too.
 4. If the project records test results, they must show no failures: for
@@ -94,18 +104,19 @@ error, not a report.
 These checks cannot prove that the last run was the complete suite. Say in
 the report that the analysis relies on the user's assurance that it was.
 
-`missing_tracked_files` (tracked files the suite never loaded) is not a
-staleness failure; it is a finding for Step 2.
+Files that match the file globs but that the suite never loaded are not a
+staleness failure; they are a finding for Step 2.
 
 ## Step 2: Establish the project baseline
 
-1. Get overall totals with no globs, then with tracked globs matching the
-   code SimpleCov is meant to measure (from its `track_files` and filter
-   settings; typically `lib/**/*.rb`, or `app/**/*.rb,lib/**/*.rb` for Rails).
-   Passing tracked globs (`-g`) makes cov-loupe report tracked files that have
-   **no** coverage data at all (`missing_tracked_files`, `without_coverage`);
-   these are files never loaded by the suite and are often the biggest real
-   gap.
+1. Get overall totals with no globs, then with file globs matching the
+   code SimpleCov is meant to measure, taken from its `cover` setting
+   (formerly `track_files`) and its filters; typically `lib/**/*.rb`, or
+   `app/**/*.rb,lib/**/*.rb` for Rails.
+   Passing file globs makes cov-loupe report matching files that have
+   **no** coverage data at all (e.g. `not_in_coverage_files` in the list,
+   and a count of them in totals); these are files never loaded by the
+   suite and are often the biggest real gap.
 2. Get the full file list as JSON, sorted ascending (worst first).
 3. Note what the numbers cover: cov-loupe reports **line** coverage only.
    If SimpleCov also collects branch coverage, say that branch coverage is out
@@ -161,16 +172,17 @@ and more tokens than a file-level rollup; that is the point.
 ## Step 4: Compute coverage per area
 
 1. For each file touched by an area, get per-line data with
-   `cov-loupe -m cli -fJ detailed <path>`. Each row gives a line number, its
-   hit count, and whether it is covered; lines that are not coverable
-   (comments, blank lines, `end`) do not appear.
+   `file_coverage_detailed` / `cov-loupe detailed <path>`. Each row
+   gives a line number, its hit count, and whether it is covered; lines that
+   are not coverable (comments, blank lines, `end`) do not appear.
 2. For each area, sum the covered and coverable lines that fall in its line
    ranges, and compute the percentage. Also record the number of code units
    in the area and its weakest units (e.g. the least-covered methods).
 3. Get a broader area's numbers by summing its children's line counts, never
    by averaging child percentages.
 4. For an area made of whole files, cross-check your sums against
-   `cov-loupe -m cli -fJ -g '<globs>' totals`; they must match exactly.
+   `project_coverage_totals` / `cov-loupe totals`, limited to that area's
+   globs; they must match exactly.
 5. Confirm that the line totals for the partition level from Step 3 add up to
    the project's covered and total lines for the same overall globs. If they
    don't, find the overlap or orphaned lines and fix the map; state any
@@ -185,16 +197,17 @@ and more tokens than a file-level rollup; that is the point.
 Decide for yourself which files and areas deserve a close look. Do not apply a
 fixed percentage cutoff: weigh each area's coverage against its criticality,
 so a critical area at a high percentage can still warrant scrutiny while a
-low-stakes area at a lower percentage may not. Always include every tracked
-file with no coverage data. State the reasoning behind your selection in the
-report.
+low-stakes area at a lower percentage may not. Always include every file
+matching the file globs that has no coverage data. State the reasoning behind
+your selection in the report.
 
 For each selected file or area:
 
-1. Get the uncovered lines (`cov-loupe -m cli -fJ uncovered <path>`); use
-   `cov-loupe -m cli -fJ detailed <path>` or
-   `cov-loupe -m cli -s uncovered -n 2 uncovered <path>` to see the source in
-   context.
+1. Get the uncovered lines (`file_uncovered_lines` /
+   `cov-loupe uncovered <path>`). To see them in context, run
+   `cov-loupe uncovered <path>` with its source display set to uncovered
+   lines, or read the source file around them; the MCP tools give line
+   numbers and hit counts, not source.
 2. Characterize each cluster of uncovered lines: error/rescue path, edge-case
    branch, defensive guard, platform-specific code, dead code, debug/logging
    code, or core logic.
@@ -246,11 +259,12 @@ The report should have the following structure:
 ---
 
 ### Executive Summary
-- Commit cited and the results of the Step 1 checks.
+- Commit cited, cov-loupe interface used (MCP or CLI), and the results of the
+  Step 1 checks.
 - The coverage file's path (relative to the project root), size, and
   modification time (UTC), so readers can tell which test run the report
   describes.
-- Overall line coverage (with and without tracked globs).
+- Overall line coverage (with and without file globs).
 - The best- and worst-covered areas, and the top risk areas.
 - A **one-line verdict** (e.g. *"Strong domain coverage; payment error
   handling is the main gap"*).
@@ -269,7 +283,7 @@ percentage:
 | Area | Criticality | Code units | Covered | Total | % | Weakest unit (%) |
 |------|-------------|------------|---------|-------|---|------------------|
 
-List tracked files with no coverage data separately, with the areas they
+List matching files with no coverage data separately, with the areas they
 belong to.
 
 Follow with a short interpretation of each area that stands out, positively or
@@ -297,7 +311,7 @@ citations.
 
 ### Data Caveats
 Reliance on the user's assurance that the last run was the complete, passing
-suite; tracked files missing from the coverage data; branch coverage being out
+suite; matching files not in the coverage data; branch coverage being out
 of scope; ambiguous line assignments at area boundaries; anything else that
 limits confidence in the numbers.
 
@@ -322,7 +336,7 @@ table, give each task a ready-to-use prompt the user can give an AI assistant
 to implement it, keyed by its number.
 
 ### Appendix: Commands Run
-Every cov-loupe command and
+Every cov-loupe call (MCP tool name and arguments, or CLI command) and
 freshness check used to produce the numbers, plus any aggregation script, so the
 report can be reproduced.
 
