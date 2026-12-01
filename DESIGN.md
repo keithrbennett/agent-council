@@ -481,6 +481,7 @@ RELEASE_NOTES.md
 LICENSE.txt
 REVIEW_NOTES.md          # settled review findings; not shipped in the gem
 CONTRIBUTING.md          # contribution process; not shipped in the gem
+RELEASING.md             # release checklist; not shipped in the gem
 agent-council.gemspec
 exe/                     # executable entry points; each calls a main in lib/
   agent-council
@@ -529,8 +530,8 @@ agent-council-reports/   # created on demand; gitignored in this repository
 ```
 
 Dev-only files (Gemfile, Rakefile, lint configs, CI workflows, `bin/setup`,
-`bin/setup-hooks`, `hooks/pre-commit`) are omitted above. The gemspec's
-`spec.files` is the authority on what ships.
+`bin/setup-hooks`, `bin/pre-release-check`, `scripts/release/`, `hooks/pre-commit`)
+are omitted above. The gemspec's `spec.files` is the authority on what ships.
 
 `lib/` stays shallow, without namespaces deeper than `harnesses/`
 (such as `lib/agent_council/services/...`) unless the project grows enough to

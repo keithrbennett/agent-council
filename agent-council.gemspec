@@ -32,8 +32,8 @@ Gem::Specification.new do |spec|
   # the installed gem, which is what someone deciding whether to upgrade
   # needs. The installed gem also ships its own RELEASE_NOTES.md.
   spec.metadata['changelog_uri'] = 'https://github.com/keithrbennett/agent-council/blob/main/RELEASE_NOTES.md'
-  # Documentation for this exact version: the v<VERSION> tag that
-  # `rake release` creates, not main, which may describe a different version.
+  # Documentation for this exact version: the v<VERSION> release tag,
+  # not main, which may describe a different version.
   spec.metadata['documentation_uri'] = "https://github.com/keithrbennett/agent-council/tree/v#{spec.version}"
   spec.metadata['bug_tracker_uri'] = 'https://github.com/keithrbennett/agent-council/issues'
   spec.required_ruby_version = '>= 3.3'

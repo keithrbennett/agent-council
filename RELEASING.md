@@ -1,0 +1,146 @@
+# Release Process
+
+[Back to main README](README.md)
+
+This document provides the checklist for releasing new versions of agent-council.
+
+## Automated pre-release check
+
+`bin/pre-release-check` is the canonical preflight script (`bundle exec rake release:check`
+runs the same code; use `bundle exec rake "release:check[rerun_ci]"` for `--rerun-ci`).
+Run it on `main` after committing **and pushing** the version and release notes: it
+requires a clean tree and `HEAD == origin/main`.
+
+The script checks the newest run of both `ci.yml` and `security.yml` for the exact HEAD commit:
+
+- If the newest run is still in progress, it watches it.
+- If the newest run completed with `success`, it reuses the result.
+- Otherwise (no run yet, or the newest completed run failed/cancelled), it starts a new run via `workflow_dispatch` and waits for the result.
+
+Use `bin/pre-release-check --rerun-ci` to force fresh CI and security runs even when
+HEAD already passed. After dispatching, the script polls for up to about five minutes
+for the new run to appear in GitHub's run list, then watches it to completion.
+
+The script then builds `agent-council-<VERSION>.gem` once and prints the commit SHA
+it was built from and the gem's SHA256. That gem file is the authoritative release
+artifact; do not rebuild it after tagging. Tagging, pushing, and `gem push` remain
+manual steps.
+
+The check requires the [GitHub CLI](https://cli.github.com/) (`gh`), authenticated
+with `gh auth login`. Listing and watching runs needs Actions read access;
+dispatching a new run also needs Actions write access.
+
+## Pre-Release Checklist
+
+### 1. Bump version and finalize release notes
+
+Run:
+
+```bash
+bundle exec rake "release:bump[VERSION]"
+```
+
+Replacing `VERSION` with the release version (for example, `0.4.0` or `0.5.0.pre.1`).
+The task:
+
+- validates that the version is well-formed, at least the current `VERSION`, and newer than the latest dated entry in `RELEASE_NOTES.md`, then updates `lib/agent_council/version.rb`
+- finalizes the unreleased heading in `RELEASE_NOTES.md`:
+  - for a final release over `## <x.y.z> (unreleased)`, verifies the version matches and replaces the heading with `## VERSION (YYYY-MM-DD)`
+  - for a prerelease over `## <x.y.z> (unreleased)`, verifies the base version matches and inserts `## VERSION (YYYY-MM-DD)` below it (moving the existing bullets under the prerelease heading and leaving `## <x.y.z> (unreleased)` empty above it; before the final release, add or consolidate notes under `## <x.y.z> (unreleased)` or `## <x.y.z> (YYYY-MM-DD)`, since `bin/pre-release-check` rejects an empty release section)
+  - for an `## Unreleased` heading, inserts `## VERSION (YYYY-MM-DD)` below it and leaves `## Unreleased` empty for the next cycle
+- prints the `git diff`, commit, push, and check commands to run next
+
+Review the diff and check that `RELEASE_NOTES.md`, `README.md`, and other docs are
+accurate and up to date.
+
+### 2. Local verification
+
+- [ ] **Tests**: `bundle exec rspec` passes
+- [ ] **Linting**: `bundle exec rubocop` passes
+- [ ] **Working tree**: Review `git status` for stray or untracked files
+
+### 3. Commit, push, and run pre-release checks
+
+Set the release version once; the commands below reuse it:
+
+```bash
+VERSION=0.4.0   # the version you passed to release:bump
+```
+
+- [ ] **Commit and push**:
+
+```bash
+git add lib/agent_council/version.rb RELEASE_NOTES.md   # plus any docs you changed
+git commit -m "Release version $VERSION"
+git push origin main
+```
+
+- [ ] **Run pre-release check**:
+
+```bash
+bin/pre-release-check
+```
+
+Note the build commit SHA and SHA256 it prints. The `agent-council-$VERSION.gem`
+file it produces is the authoritative release artifact.
+
+- [ ] **Smoke-test the built gem**:
+
+```bash
+bundle exec rake release:smoke_test
+```
+
+This installs `agent-council-$VERSION.gem` (preferring the repository-root copy built by
+`bin/pre-release-check`, or falling back with a notice to `pkg/` from `rake build`) into a
+temporary isolated `GEM_HOME` (with `AGENT_COUNCIL_OPTS` unset and Bundler unbundled), prints
+the resolved path and SHA256, and verifies the installed `agent-council`, `agent-council-ps`,
+and `pi-models` executables as well as packaged docs, examples, and prompt templates. Pass a
+path explicitly if needed:
+`bundle exec rake "release:smoke_test[path/to/agent-council-$VERSION.gem]"`.
+
+### 4. Tag and push
+
+If you resumed in a new shell, set `VERSION=...` again first (or copy the exact commands
+printed by `bin/pre-release-check`). Tag the exact commit SHA printed by `bin/pre-release-check`:
+
+```bash
+git tag -a "v$VERSION" -m "Version $VERSION" <build-commit-sha>
+git push origin main --follow-tags
+```
+
+### 5. Publish gem
+
+Do not rebuild the gem after tagging. Optionally confirm the SHA256 matches what
+`bin/pre-release-check` printed:
+
+```bash
+sha256sum "agent-council-$VERSION.gem"   # macOS: shasum -a 256 "agent-council-$VERSION.gem"
+gem push "agent-council-$VERSION.gem"
+```
+
+Verify the new version appears on https://rubygems.org/gems/agent-council.
+
+### 6. GitHub release
+
+Create a GitHub release at https://github.com/keithrbennett/agent-council/releases/new:
+
+- Select the `v$VERSION` tag
+- Title: `Version $VERSION`
+- Description: Copy the version's section from `RELEASE_NOTES.md`
+
+### 7. Start the next cycle
+
+When you begin work toward the next version (for example, `0.5.0`):
+
+- If `RELEASE_NOTES.md` does not already have an unreleased heading (a final bump over
+  `## <x.y.z> (unreleased)` removes it, whereas an `## Unreleased` or prerelease bump
+  keeps one), add `## 0.5.0 (unreleased)` or `## Unreleased` at the top so the next
+  `rake release:bump[...]` has exactly one unreleased heading to finalize.
+- Optionally bump `lib/agent_council/version.rb` to `0.5.0.pre`.
+
+## Rollback
+
+If a critical issue is discovered after release:
+
+1. Yank the gem: `gem yank agent-council -v "$VERSION"`
+2. Fix the issue in a new patch version and release following this checklist.

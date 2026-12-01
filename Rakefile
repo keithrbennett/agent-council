@@ -1,7 +1,47 @@
 # frozen_string_literal: true
 
-require 'bundler/gem_tasks'
+# Only build and install: bundler/gem_tasks would also define `release`, but tagging,
+# pushing, and `gem push` stay manual after bin/pre-release-check and release:smoke_test.
+require 'bundler/gem_helper'
 require 'rspec/core/rake_task'
+
+gem_helper = Bundler::GemHelper.new(__dir__)
+
+desc 'Build the gem into pkg/'
+task :build do
+  gem_helper.build_gem
+end
+
+desc 'Build and install the gem locally'
+task :install do
+  gem_helper.install_gem
+end
+
+require_relative 'scripts/release/pre_release_check'
+require_relative 'scripts/release/release_bump'
+require_relative 'scripts/release/release_smoke_test'
+
+namespace :release do
+  desc 'Set the gem version and finalize the unreleased heading in RELEASE_NOTES.md'
+  task :bump, [:version] do |_task, args|
+    AgentCouncil::Release::ReleaseBump.new(args[:version]).call
+  end
+
+  desc 'Run pre-release checks (same as bin/pre-release-check); pass rerun_ci to force fresh CI runs'
+  task :check, [:rerun_ci] do |_task, args|
+    rerun_arg = args[:rerun_ci]
+    unless rerun_arg.nil? || rerun_arg.empty? || rerun_arg == 'rerun_ci'
+      abort "Unknown argument to release:check: #{rerun_arg.inspect} (expected 'rerun_ci' or no argument)"
+    end
+
+    AgentCouncil::Release::PreReleaseCheck.new(rerun_ci: rerun_arg == 'rerun_ci').call
+  end
+
+  desc 'Install the built release gem into a temporary gem directory and run its executables'
+  task :smoke_test, [:gem_file] do |_task, args|
+    AgentCouncil::Release::ReleaseSmokeTest.new(args[:gem_file]).call
+  end
+end
 
 RSpec::Core::RakeTask.new(:spec)
 
@@ -46,8 +86,8 @@ end
 desc 'Run all security audits'
 task security: 'security:all'
 
-# One line per workflow and event (push, pull_request, schedule), since
-# the newest run alone would let the Security workflow's quick success, or
+# One line per workflow and event (push, pull_request, workflow_dispatch, schedule),
+# since the newest run alone would let the Security workflow's quick success, or
 # a later scheduled run's, hide a failure.
 desc "Show the CI status of HEAD's commit (or, if it has no runs, of the newest run's commit on its " \
   'branch or main), with the logs of any failed jobs'
@@ -86,8 +126,8 @@ task :ci do
   head_has_runs = !runs.empty?
   unless head_has_runs
     puts "  No runs for this commit. Either it hasn't been pushed, GitHub hasn't\n  " \
-      "started its runs yet, or it was never the head commit of a push or pull\n  " \
-      'request to main, which is what the workflows run for.'
+      "started its runs yet, or it was never the head commit of a push, pull\n  " \
+      'request, or workflow_dispatch on main, which is what the workflows run for.'
     # The current branch, then main, which the workflows run for, since a
     # branch pushed only to backup, say, has no runs. abbrev-ref gives
     # "HEAD" for a detached HEAD.
