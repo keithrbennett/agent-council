@@ -399,7 +399,7 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
   it 'reads UTF-8 RELEASE_NOTES.md without crashing under LC_ALL=C' do
     project_root = File.expand_path('../..', __dir__)
     script = <<~RUBY
-      require_relative 'scripts/release/pre_release_check'
+      require File.expand_path('scripts/release/pre_release_check')
       checker = AgentCouncil::Release::PreReleaseCheck.new
       checker.instance_variable_set(:@version, '0.3.0')
       checker.send(:verify_release_notes!)
