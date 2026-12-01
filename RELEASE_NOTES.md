@@ -1,6 +1,6 @@
 # Release Notes
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-02)
 
 - **A new command, `agent-council-ps`, shows what a run's agents are
   doing.** Run it in another terminal when an agent is taking longer
