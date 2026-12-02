@@ -3,7 +3,8 @@
 agent-council has no time limit of its own: a run lasts until every
 agent finishes. This document explains why, what can go wrong without
 one, how to stop a runaway agent yourself, and how to put a limit on a
-run with the `timeout` command.
+run with the `timeout` command. For broader security, billing, and cost
+disclaimers, see [`CAUTIONS.md`](CAUTIONS.md).
 
 ## The problem
 
@@ -13,7 +14,8 @@ consolidator starts only after every review agent has finished) and,
 on pay-per-token providers, running up cost. Its tokens and cost
 aren't in the run's totals if you stop the run, since an interrupted
 agent records no usage (see [How far to trust the
-cost](README.md#how-far-to-trust-the-cost)).
+cost](README.md#how-far-to-trust-the-cost) and
+[`CAUTIONS.md`](CAUTIONS.md#token-counts-and-cost-estimates-why-they-are-unreliable)).
 
 The cause may be the particular model or provider: if one entry in
 your config keeps doing it, try removing it.

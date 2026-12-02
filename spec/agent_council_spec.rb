@@ -695,6 +695,13 @@ RSpec.describe AgentCouncil do
         .and output(/AGENT_COUNCIL_OPTS holds arguments inserted before the command-line ones/).to_stdout
     end
 
+    it 'points to CAUTIONS.md in the help output' do
+      cautions = File.join(described_class::PROJECT_ROOT, 'CAUTIONS.md')
+      expect { described_class.main(['-h']) }
+        .to exit_with(0)
+        .and output(include("Cautions (Local):      #{cautions}", 'Read CAUTIONS.md first.')).to_stdout
+    end
+
     it 'shows the current AGENT_COUNCIL_OPTS value in the help output' do
       ENV[described_class::ENV_OPTS_VAR] = '--output-dir from-env'
       expect { described_class.main(['-h']) }
@@ -1595,9 +1602,9 @@ RSpec.describe AgentCouncil do
       usage = { 'input' => 500, 'cache_read' => 1000, 'output' => 20, 'cost' => 0.123 }
       results = [['claude/opus', true, 'a.md', 61, usage], ['#2 openai/gpt-x', false, 'exit 1', 3]]
       expect(described_class.format_result_table(results)).to eq([
-        '  Ok  Duration  Agent              In  Cached  Out   Cost',
-        '  ✓   00:01:01  claude/opus      1.5k    1.0k   20  $0.12',
-        '  ✗   00:00:03  #2 openai/gpt-x     -       -    -      -',
+        '  Ok  Duration  Agent              In  Cached  Out  Est. Cost',
+        '  ✓   00:01:01  claude/opus      1.5k    1.0k   20      $0.12',
+        '  ✗   00:00:03  #2 openai/gpt-x     -       -    -          -',
         '',
         '  Errors:',
         '    #2 openai/gpt-x: exit 1',
@@ -1607,17 +1614,17 @@ RSpec.describe AgentCouncil do
     it 'lists no errors, and no report filenames, when nothing failed' do
       results = [['claude/opus', true, 'a.md', 61], ['#2 openai/gpt-x', true, 'b.md', 3]]
       expect(described_class.format_result_table(results)).to eq([
-        '  Ok  Duration  Agent            In  Cached  Out  Cost',
-        '  ✓   00:01:01  claude/opus       -       -    -     -',
-        '  ✓   00:00:03  #2 openai/gpt-x   -       -    -     -',
+        '  Ok  Duration  Agent            In  Cached  Out  Est. Cost',
+        '  ✓   00:01:01  claude/opus       -       -    -          -',
+        '  ✓   00:00:03  #2 openai/gpt-x   -       -    -          -',
       ])
     end
 
     it 'aligns by display width, so wide characters take two columns' do
       results = [['模型', true, 'x', 1], ['abcd', true, 'y', 1]]
       expect(described_class.format_result_table(results).drop(1)).to eq([
-        '  ✓   00:00:01  模型    -       -    -     -',
-        '  ✓   00:00:01  abcd    -       -    -     -',
+        '  ✓   00:00:01  模型    -       -    -          -',
+        '  ✓   00:00:01  abcd    -       -    -          -',
       ])
     end
   end
@@ -1774,8 +1781,8 @@ RSpec.describe AgentCouncil do
       expect(described_class.sources_table(['a / b', 'c / d', 'e / f'], runs)).to eq(<<~TABLE)
         ### Sources
 
-        | Source | Duration | Input | Cached | Output | Cost |
-        | :----- | -------: | ----: | -----: | -----: | ---: |
+        | Source | Duration | Input | Cached | Output | Est. Cost |
+        | :----- | -------: | ----: | -----: | -----: | --------: |
         | a / b | 00:00:42 | 2.0k | 1.5k | 7 | $0.50 |
         | c / d | 00:00:03 | - | - | - | - |
         | e / f | - | - | - | - | - |
@@ -1867,8 +1874,8 @@ RSpec.describe AgentCouncil do
 
           ### Sources
 
-          | Source | Duration | Input | Cached | Output | Cost |
-          | :----- | -------: | ----: | -----: | -----: | ---: |
+          | Source | Duration | Input | Cached | Output | Est. Cost |
+          | :----- | -------: | ----: | -----: | -----: | --------: |
           | openai / gpt-x | 00:01:05 | - | - | - | - |
         HEADER
         expect(File.read(File.join(dir, 'prefix_consolidated_pi_zai_glm-5.3.md'))).to eq('consolidated body')

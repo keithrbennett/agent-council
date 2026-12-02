@@ -4,7 +4,7 @@ Run one prompt through several AI coding agents at once, against your
 own project, and get two things back: a **consolidated report** that is
 better than any single agent's, and a **head-to-head comparison** of the
 models and providers behind the agents, measured on speed, token usage,
-cost, and quality.
+estimated cost, and quality.
 
 agent-council runs the **same analytical prompt** through each agent,
 under the coding-agent harness each one names: the
@@ -37,6 +37,14 @@ dataset for comparing models and providers on your own work.
 
 **New to Ruby? [Install agent-council from scratch](INSTALL.md)**
 
+> **Read [`CAUTIONS.md`](CAUTIONS.md) before running on sensitive code or
+> pay-per-token accounts.** agent-council is a process orchestrator, not a
+> sandbox, security boundary, spend cap, or billing auditor: it does not
+> sandbox agents, they get shell access and send what they read to
+> configured providers, you are responsible for each harness's security
+> and billing, and reported token and cost figures are rough estimates
+> that can miss subagents, hidden calls, and real pricing.
+
 ## Why use it
 
 ### A council of second opinions
@@ -62,12 +70,14 @@ harnesses, in the harnesses, whose tools and loaded context differ).
 - **Speed.** Every agent's wall-clock duration, side by side. Find out
   which models answer in two minutes and which take twenty, and whether
   the wait buys anything.
-- **Tokens and cost.** Input, cached input, and output tokens, and an
-  estimated dollar cost where the harness can price the model, per agent
-  and in total. See whether the model that costs ten times as much finds
-  ten times as much. The cost is an estimate that can be far from what
-  you pay, in either direction; see
-  [How far to trust the cost](#how-far-to-trust-the-cost).
+- **Tokens and estimated cost.** Input, cached input, and output tokens,
+  and an estimated dollar cost where the harness can price the model, per
+  agent and in total. Useful for rough order-of-magnitude comparisons, not
+  as a bill or exact benchmark: estimates can be far from what you
+  actually pay or consume, in either direction (subagents, hidden calls,
+  subscriptions, price tables, and more); see
+  [How far to trust the cost](#how-far-to-trust-the-cost) and
+  [`CAUTIONS.md`](CAUTIONS.md#token-counts-and-cost-estimates-why-they-are-unreliable).
 - **Quality.** The reports sit side by side, labeled by source. The
   consolidator shows which findings each model shared with the others,
   which only it found, and where models contradicted each other, and its
@@ -120,7 +130,7 @@ agent-council can help with any question about a set of readable files
 Weigh two costs as well: a council costs several times what one agent
 costs and takes as long as its slowest agent plus the consolidation, and
 whatever the agents read goes to their providers (see
-[Safety and privacy](#safety-and-privacy)).
+[`CAUTIONS.md`](CAUTIONS.md) and [Safety and privacy](#safety-and-privacy)).
 
 For a catalog of uses, from code review to choosing models, see
 [`USE_CASES.md`](USE_CASES.md).
@@ -194,7 +204,8 @@ in detail.
 
    This calls each configured model at your providers' usual rates. Any
    files an agent reads, and the output of any commands it runs, go to
-   that agent's provider; see [Safety and privacy](#safety-and-privacy).
+   that agent's provider; see [`CAUTIONS.md`](CAUTIONS.md) and
+   [Safety and privacy](#safety-and-privacy).
 
 Each model's answer is saved as a Markdown file under
 `agent-council-reports/<yyyy-mm-dd>/<hh-mm-ss>/reviews/`, and the
@@ -268,15 +279,16 @@ to write one. To work on agent-council itself, see
 
 ### Finding the installed documentation and examples
 
-The installed gem contains this README, [`INSTALL.md`](INSTALL.md),
-[`USE_CASES.md`](USE_CASES.md), [`DESIGN.md`](DESIGN.md),
-[`RUNAWAY_AGENTS.md`](RUNAWAY_AGENTS.md), `RELEASE_NOTES.md`, and the sample prompts and configs under
+The installed gem contains this README, [`CAUTIONS.md`](CAUTIONS.md),
+[`INSTALL.md`](INSTALL.md), [`USE_CASES.md`](USE_CASES.md),
+[`DESIGN.md`](DESIGN.md), [`RUNAWAY_AGENTS.md`](RUNAWAY_AGENTS.md),
+`RELEASE_NOTES.md`, and the sample prompts and configs under
 `examples/`, all matching the installed version. The help
 output shows where they are for the copy of `agent-council` you are
 actually running:
 
 ```bash
-agent-council -h   # see "Documentation (Local)" and "Examples (Local)"
+agent-council -h   # see "Documentation (Local)", "Cautions (Local)", and "Examples (Local)"
 ```
 
 To get that copy's directory in a shell variable, used by the examples
@@ -720,18 +732,18 @@ Finished Agents:
   ✓ 00:03:45  #1 deepseek / deepseek-flash
 
 Reviews (in agent-council-reports/2026-11-18/22-46-15/reviews):
-  Ok  Duration  Agent                                                  In  Cached    Out   Cost
-  ✓   00:03:45  #1 deepseek / deepseek-flash                         1.1M    1.1M  29.4k  $0.05
-  ✓   00:02:42  #2 deepseek / deepseek-flash                       967.2k  924.8k  22.8k  $0.05
-  ✓   00:01:53  #3 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.4M  30.0k  $0.06
-  ✓   00:02:31  #4 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.3M  25.6k  $0.02
+  Ok  Duration  Agent                                                  In  Cached    Out  Est. Cost
+  ✓   00:03:45  #1 deepseek / deepseek-flash                         1.1M    1.1M  29.4k      $0.05
+  ✓   00:02:42  #2 deepseek / deepseek-flash                       967.2k  924.8k  22.8k      $0.05
+  ✓   00:01:53  #3 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.4M  30.0k      $0.06
+  ✓   00:02:31  #4 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.3M  25.6k      $0.02
 
 --- Reviews complete (4/4 succeeded; 4.9M in (4.7M cached) / 107.9k out, $0.18) ---
 
 Consolidation Report (in agent-council-reports/2026-11-18/22-46-15):
   - pid 48390  anthropic / claude-sonnet-5-5
-  Ok  Duration  Agent                             In  Cached   Out   Cost
-  ✓   00:00:17  anthropic / claude-sonnet-5-5  11.7k       0  2.2k  $0.05
+  Ok  Duration  Agent                             In  Cached   Out  Est. Cost
+  ✓   00:00:17  anthropic / claude-sonnet-5-5  11.7k       0  2.2k      $0.05
 ```
 
 Each agent gets a line under `Started Agents:` as it starts, with its
@@ -1036,7 +1048,7 @@ agent-council-reports/
   (for consolidated reports, under a `# Consolidated Report` title and a
   `### Prompt:` line, and followed by a `### Sources` table giving each
   source's duration, input (cached included), cached input, output, and
-  cost, from `run.json`), followed by the
+  estimated cost, from `run.json`), followed by the
   model's final message, minus any top-level `#` heading the message
   starts with. The consolidator is asked to put a line containing only `=== META ===`
   between its findings and its `Agent Consultants` and `Agent performance`
@@ -1094,8 +1106,8 @@ below; any warnings about an agent (such as tool calls Claude Code
 refused) follow as indented `Warning:` lines, under its finish line or,
 for the consolidator, under its result row. When all reviews finish, a `Reviews` table shows which models
 succeeded, how long each took (`HH:MM:SS`) and their token usage in
-`In`, `Cached`, `Out`, and `Cost` columns (`In` counts cached input too;
-`-` when unknown; failed agents show what they used; `Cost` is an estimate,
+`In`, `Cached`, `Out`, and `Est. Cost` columns (`In` counts cached input too;
+`-` when unknown; failed agents show what they used; `Est. Cost` is an estimate,
 see [How far to trust the cost](#how-far-to-trust-the-cost)), with the failures'
 reasons listed below it under `Errors:`. A
 `--- Reviews complete (N/M succeeded; <total usage>) ---` line follows,
@@ -1121,38 +1133,31 @@ which default was picked up.
 
 ### How far to trust the cost
 
-Every cost agent-council shows or records is the harness's estimate
-from per-token prices, not a bill, and it can be far off in either
-direction:
+Every token count and dollar figure agent-council prints (in the
+`Est. Cost` columns, console summaries, and report metadata tables) or
+records in `run.json` is a rough, incomplete estimate relayed from each
+harness — **not a bill, an accounting record, or an exact cross-provider
+benchmark.** Actual spend or token consumption can differ dramatically in
+either direction, because:
 
-- **Subscriptions.** On a subscription or plan (a Claude Code login, a
-  Codex ChatGPT login, or a plan-based pi or OpenCode provider such as
-  `opencode-go`), the estimate is what the usage would cost
-  at pay-per-token prices. What you actually pay for a run may be
-  nothing extra, while the run uses up your plan's limits.
-- **Price tables.** pi prices usage from its own price table, which may
-  not match what your provider charges (discounts, price changes, or
-  routing to a differently priced upstream), and a model missing from
-  it gets no cost at all. OpenCode likewise prices usage from its own
-  model catalog. Claude Code prices usage at Anthropic's API
-  list prices. Codex prices nothing, so Codex agents have no cost, and
-  a run's total then has no cost; the console summary and `run.json`'s
-  `known_cost` give only the other agents' cost, and say how many those
-  are.
-- **Stopped agents.** An agent stopped by Ctrl-C (or another signal to
-  agent-council) records no usage, though its provider still bills for
-  what it used, and a run stopped before every analyst finished writes
-  no `run.json` at all. A runaway agent stopped that way, the most
-  expensive kind of agent, is therefore missing from the totals
-  entirely. One stopped on its own (see [Stopping one
-  agent](RUNAWAY_AGENTS.md#stopping-one-agent)) records only what its
-  output had reported by then, which may be little or nothing.
-- **Token counts.** Providers count tokens somewhat differently
-  (reasoning tokens, for example), so compare counts, and the costs
-  built on them, across providers only roughly.
+- harnesses that spawn subagents (such as OpenCode's `task` tool) or make
+  background/MCP calls can omit large amounts of real usage;
+- subscription plans are priced notionally at API list rates while
+  consuming opaque plan quotas;
+- bundled price tables go stale and miss tiered/cache/host pricing, while
+  Codex reports no prices at all (leaving only the priced agents in the
+  partial cost summary and `run.json`'s `known_cost`);
+- interrupted agents record no usage (and Claude Code and Codex agents
+  killed individually report none at all); and
+- tokenizers, reasoning-token accounting, cumulative multi-turn input,
+  and per-harness prompt/tool overhead make cross-provider and
+  cross-harness comparisons only rough (and `Reviews complete` excludes
+  the consolidator, printed separately).
 
-For what you were actually charged, check your provider's billing or
-usage page.
+See [`CAUTIONS.md`](CAUTIONS.md#token-counts-and-cost-estimates-why-they-are-unreliable)
+for the complete breakdown. For what you were actually charged or how
+much of your plan was used, always check your provider's billing or usage
+page.
 
 ## How it works (and what the agents are told)
 
@@ -1285,6 +1290,13 @@ usage page.
   cleanup after a killed agent doesn't finish in time.
 
 ## Safety and privacy
+
+**See [`CAUTIONS.md`](CAUTIONS.md) for the full cautions and disclaimers,
+including your responsibility for harness security, upstream CLI changes,
+billing/quotas, data privacy, and AI output reliability (including false
+consensus).** Any "checked with version X" notes below are point-in-time
+observations from development, not guarantees about your installed harness
+versions.
 
 agent-council does not sandbox the agents (Claude Code's own sandbox,
 off by default, restricts Claude Code agents' commands if Claude

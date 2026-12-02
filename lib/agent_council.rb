@@ -581,8 +581,8 @@ module AgentCouncil
     <<~TABLE
       ### Sources
 
-      | Source | Duration | Input | Cached | Output | Cost |
-      | :----- | -------: | ----: | -----: | -----: | ---: |
+      | Source | Duration | Input | Cached | Output | Est. Cost |
+      | :----- | -------: | ----: | -----: | -----: | --------: |
       #{rows.join("\n")}
     TABLE
   end
@@ -792,7 +792,7 @@ module AgentCouncil
     [result, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started]
   end
 
-  RESULT_HEADINGS = %w[Ok Duration Agent In Cached Out Cost].freeze
+  RESULT_HEADINGS = ['Ok', 'Duration', 'Agent', 'In', 'Cached', 'Out', 'Est. Cost'].freeze
   # The usage columns, right-aligned so their figures line up.
   RIGHT_ALIGNED_COLUMNS = (3..6)
 
@@ -1030,6 +1030,7 @@ module AgentCouncil
                                agent-council --consolidate RUN_DIR
         Repository:            #{PROJECT_URL}
         Documentation (Local): #{File.join(PROJECT_ROOT, 'README.md')}
+        Cautions (Local):      #{File.join(PROJECT_ROOT, 'CAUTIONS.md')}
         Examples (Local):      #{EXAMPLES_DIR}
         Version:               #{VERSION}
         -------------------------------------------------------------------------------
@@ -1040,6 +1041,8 @@ module AgentCouncil
           RUN_DIR       With --consolidate, a finished run's directory (no PROMPT_FILE or CONFIG_FILE)
 
         Agents analyze the current directory: run from the project to be analyzed.
+        agent-council does not sandbox agents; they get shell access and send what
+        they read to providers. Costs are rough estimates. Read CAUTIONS.md first.
 
         Options:
       BANNER

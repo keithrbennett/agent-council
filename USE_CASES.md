@@ -32,8 +32,8 @@ Where a sample prompt exists, it's linked; the samples are in
   or periodically to track health over time
   ([`state-of-the-code-base-prompt.md`](examples/prompts/state-of-the-code-base-prompt.md)).
 - Due diligence on a library, fork, or acquisition before adopting it
-  (in a sandbox; see the README's [Safety and
-  privacy](README.md#safety-and-privacy)).
+  (in a sandbox; see [`CAUTIONS.md`](CAUTIONS.md) and the README's
+  [Safety and privacy](README.md#safety-and-privacy)).
 - Specific questions about how something works ("what happens when the
   cache is unavailable?"), where agreement builds confidence and
   disagreement shows where to look.

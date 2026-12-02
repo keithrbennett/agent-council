@@ -20,6 +20,7 @@ module AgentCouncil
       PROJECT_URL = 'https://github.com/keithrbennett/agent-council'
       REQUIRED_GEM_FILES = %w[
         README.md
+        CAUTIONS.md
         RELEASE_NOTES.md
         RUNAWAY_AGENTS.md
         examples/configs/single.yml
@@ -117,12 +118,16 @@ module AgentCouncil
         return 'no usage text' unless out.include?('Usage:') && out.include?('PROMPT_FILE')
 
         docs_path = out[/^Documentation \(Local\): (.+)$/, 1]
+        cautions_path = out[/^Cautions \(Local\):\s+(.+)$/, 1]
         examples_path = out[/^Examples \(Local\):\s+(.+)$/, 1]
         return "Documentation path #{docs_path.inspect} is not in the installed gem" unless
           docs_path&.start_with?("#{@gem_home}/")
+        return "Cautions path #{cautions_path.inspect} is not in the installed gem" unless
+          cautions_path&.start_with?("#{@gem_home}/")
         return "Examples path #{examples_path.inspect} is not in the installed gem" unless
           examples_path&.start_with?("#{@gem_home}/")
         return "README is missing from the gem: #{docs_path}" unless File.file?(docs_path)
+        return "CAUTIONS.md is missing from the gem: #{cautions_path}" unless File.file?(cautions_path)
 
         nil
       end

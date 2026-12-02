@@ -106,6 +106,8 @@ If the help text appears, you're done.
 
 ## Next steps
 
-Continue with the README's [Quick start](README.md#quick-start) to list
-your models, write a config, and do your first run. You've already done its
-steps for installing the prerequisites and the gem.
+Before your first run, read [`CAUTIONS.md`](CAUTIONS.md) for security,
+privacy, and cost caveats. Then continue with the README's
+[Quick start](README.md#quick-start) to list your models, write a
+config, and do your first run. You've already done its steps for
+installing the prerequisites and the gem.

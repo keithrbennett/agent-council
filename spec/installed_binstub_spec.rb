@@ -39,10 +39,13 @@ RSpec.describe 'installed agent-council binstub' do
 
     # The help text's local documentation and example paths exist in the installed gem.
     docs_path = out[/^Documentation \(Local\): (.+)$/, 1]
+    cautions_path = out[/^Cautions \(Local\):\s+(.+)$/, 1]
     examples_path = out[/^Examples \(Local\):\s+(.+)$/, 1]
     expect(docs_path).to start_with(gem_home)
+    expect(cautions_path).to start_with(gem_home)
     expect(examples_path).to start_with(gem_home)
     expect(File.file?(docs_path)).to be(true)
+    expect(File.file?(cautions_path)).to be(true)
     expect(File.file?(File.join(examples_path, 'configs', 'single.yml'))).to be(true)
     expect(File.file?(File.join(examples_path, 'prompts', 'smoke-test-prompt.md'))).to be(true)
 
@@ -52,6 +55,7 @@ RSpec.describe 'installed agent-council binstub' do
     gem_dir = out.chomp
     expect(gem_dir).to start_with(gem_home)
     expect(gem_dir).to eq(File.dirname(docs_path))
+    expect(gem_dir).to eq(File.dirname(cautions_path))
     expect(gem_dir).to eq(File.dirname(examples_path))
 
     # agent-council-ps is installed too, and the RUNAWAY_AGENTS.md its help

@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
   spec.summary       = 'Run one prompt through several AI coding agents on your project and get ' \
     'a consolidated report of their consensus findings, unique findings, and contradictions. ' \
     "A companion report assesses each agent's work and lists its duration, token usage, " \
-    "and cost. Each agent's own report is saved too."
+    "and estimated cost. Each agent's own report is saved too."
 
   spec.description   = <<~DESCRIPTION.strip
     AgentCouncil runs the same prompt through several AI coding agents on your
@@ -22,7 +22,7 @@ Gem::Specification.new do |spec|
     findings report of consensus findings, unique findings, and
     contradictions, ready to paste into an AI chat, and a companion report
     that assesses each agent's work and lists its duration, token usage, and
-    cost.
+    estimated cost.
   DESCRIPTION
   spec.license       = 'MIT'
 
@@ -52,7 +52,7 @@ Gem::Specification.new do |spec|
     patterns = %w[
       lib/**/* exe/* examples/prompts/*.md examples/configs/*.yml
       README.md INSTALL.md USE_CASES.md RELEASE_NOTES.md LICENSE.txt DESIGN.md
-      RUNAWAY_AGENTS.md
+      RUNAWAY_AGENTS.md CAUTIONS.md
     ]
     tracked = `git ls-files -z`
     # Outside a git checkout this would otherwise build a gem with no files.

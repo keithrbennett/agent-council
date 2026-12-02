@@ -1,5 +1,25 @@
 # Release Notes
 
+## Unreleased
+
+- **A new `CAUTIONS.md` document spells out the division of responsibility
+  and token/cost estimation pitfalls.** It states plainly that
+  agent-council is a process orchestrator, not a sandbox, security
+  boundary, spend cap, billing auditor, or verifier of AI output: harness
+  security, upstream CLI drift, billing/quota/ToS compliance, data
+  privacy, and verifying AI output (including false consensus) remain the
+  user's responsibility. It also expands on why token counts and cost
+  estimates are unreliable (missing subagent and delegated-workflow usage,
+  hidden harness calls, MCP/tool-side spend, killed Claude Code and Codex
+  agents reporting no usage, tiered/cache/host pricing, tokenizer and
+  reasoning-token differences, and cross-harness overhead). `CAUTIONS.md`
+  is packaged in the gem, listed in `agent-council -h` as `Cautions
+  (Local)`, and linked from the README and other docs.
+- **Cost columns in console and consolidated reports are now labeled
+  `Est. Cost`.** The console result table and consolidated reports'
+  `### Sources` table now head the column `Est. Cost` rather than `Cost`
+  (`run.json` keys are unchanged).
+
 ## 0.4.0 (2026-12-02)
 
 - **A new command, `agent-council-ps`, shows what a run's agents are
