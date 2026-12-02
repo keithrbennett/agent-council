@@ -33,9 +33,10 @@ own permission rules, and neither is tested.
 
 pi and Claude Code agents get an allowlist of built-in read and shell
 tools (plus MCP tools: for pi, the tools that reach them; for Claude
-Code, those permission rules allow), and OpenCode agents have their
-file-editing tools withheld by a denied edit permission, but Codex
-agents keep all
+Code, those permission rules allow), OpenCode agents have their
+file-editing tools withheld by a denied edit permission, and Antigravity
+agents deny `write_file(*)`, `execute_url(*)`, and `download_url(*)` via
+`--settings`, but Codex agents keep all
 of Codex's built-in tools, `apply_patch` (file editing) and the subagent
 tools (`spawn_agent` and others) included.
 codex-cli 0.167.0 has no option that withholds them:
@@ -62,9 +63,9 @@ agent can reach a server that writes (posts, comments, changes tickets
 or records), Codex's apps connectors (GitHub and others) included:
 agent-council no longer passes `--disable apps`. For pi agents only the scaffolding's rule against acting
 outside the machine holds them back, and likewise for OpenCode agents,
-whose MCP tools need no permission by default; Claude Code and Codex agents run
-an MCP tool only if the user's settings or config (or, for Claude
-Code, the analyzed project's settings) already allow it.
+whose MCP tools need no permission by default; Claude Code, Codex, and
+Antigravity agents run an MCP tool only if the user's settings or config
+(or, for Claude Code, the analyzed project's settings) already allow it.
 Withholding MCP made agents worse at the user's own work and, for
 Codex, failed every agent when a plugin's server was listed (DESIGN.md
 §11). Every pi agent also gets `codemode`, and with it pi's `models`
@@ -90,6 +91,36 @@ step, as Claude Code's project settings do. The README states this.
   that starts subagents under-reports usage.
 - On SIGTERM, `opencode` doesn't stop the commands it started, so
   after Ctrl-C those may keep running (DESIGN.md §7).
+
+## Accepted risk: Antigravity session persistence, scaffolding, toolset, and project context
+
+- **Sessions persist on disk.** `agy` 1.5.22 has no `--no-session` or
+  `--ephemeral` flag, so each agent saves a conversation database under
+  `~/.gemini/antigravity-cli/conversations/` (containing the prompt and
+  report). Redirecting the app-data directory would lose the user's
+  OAuth/keyring credentials; users can clean up old runs with
+  `agy conversations clean`.
+- **Scaffolding goes in the user message, not the system prompt.** `agy`
+  has no system-prompt flag or settings key, so `AntigravityHarness.stdin_data`
+  prepends `Harnesses.scaffold_text` to the NDJSON user message (for both
+  analysts and consolidators). That carries a weaker instruction hierarchy
+  than a system prompt, but avoids modifying user/project rules or relying
+  on undocumented `--add-dir` rule discovery.
+- **Write denial is a default, not a guarantee, and subagents remain available.**
+  `--settings` merges `permissions.deny` for `write_file(*)`,
+  `execute_url(*)`, and `download_url(*)` over the user's settings
+  (checked with `agy` 1.5.22: blocked `write_file` and `edit_file` while
+  keeping user `permissions.allow` rules such as MCP servers; whether
+  user `permissions.deny` rules also merge and whether every write-ish
+  or browser tool maps to those actions are not exhaustively verified).
+  Shell commands stay governed by the user's `agy` settings
+  (`agent-council` passes neither `--sandbox` nor `--mode`). As with
+  OpenCode, subagents cannot be disabled via CLI flags
+  and their token usage may not appear in the parent's `result.usage`.
+- **Project context applies as in an interactive session.** Workspace
+  rules (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`), hooks
+  (`.agents/hooks.json`), skills, and plugins load subject to `agy`'s
+  workspace trust rules.
 
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 

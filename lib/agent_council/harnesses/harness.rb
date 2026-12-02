@@ -41,6 +41,14 @@ module AgentCouncil
         {}
       end
 
+      # The bytes run_agent pipes to the harness's stdin for prompt; by
+      # default the prompt itself. A harness whose CLI takes structured input
+      # on stdin (or has no system-prompt flag for the scaffolding) overrides
+      # this.
+      def self.stdin_data(prompt)
+        prompt
+      end
+
       # The agent's token usage as AgentCouncil records it, summed over all
       # its requests: integer 'input' (excluding cached input), 'output',
       # 'cache_read', and 'cache_write', plus 'cost' in US dollars when the

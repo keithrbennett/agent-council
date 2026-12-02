@@ -2,7 +2,7 @@
 
 # Tests for lib/agent_council/harnesses.rb, harness lookup by name, and
 # for what holds for every harness it lists: the interface, names, argv,
-# env, and model_label; plus the scaffolding every harness appends (no
+# env, and model_label; plus the scaffolding every harness gives agents (no
 # model calls). Harness itself is in harness_spec.rb. Run with: rspec
 require 'spec_helper'
 require 'tmpdir'
@@ -54,7 +54,7 @@ RSpec.describe AgentCouncil::Harnesses do
   # yaml_tag), and subtracting Object's would miss a helper sharing a name
   # with one.
   it 'makes public only the interface' do
-    interface = %i[argv env usage error_message exit_detail warnings final_response
+    interface = %i[argv env stdin_data usage error_message exit_detail warnings final_response
       assistant_messages model_label]
     described_class::BY_NAME.each_value do |harness|
       public = [harness, described_class::Harness].flat_map do |klass|
@@ -69,9 +69,9 @@ RSpec.describe AgentCouncil::Harnesses do
     labels = described_class::BY_NAME.transform_values do |harness|
       harness.model_label(harness.argv('prov', 'org/m'))
     end
-    # Claude Code and Codex take no provider; OpenCode's --model gives both.
+    # Claude Code, Codex, and Antigravity take no provider; OpenCode's --model gives both.
     expect(labels).to eq('pi' => 'prov / org/m', 'claude' => 'org/m', 'codex' => 'org/m',
-      'opencode' => 'prov / org/m')
+      'opencode' => 'prov / org/m', 'agy' => 'org/m')
   end
 
   # spawn takes String names and values.

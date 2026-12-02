@@ -4,11 +4,11 @@
 
 The long-term goal is to collect genuinely different viewpoints on the same question from multiple harness/model instances, and, because every instance gets the identical task, to compare those instances against each other on speed, token usage, cost, and quality.
 
-This repository is the first step: it varies the models and, per agent, the harness, which is Pi or OpenCode (for any provider's models), Claude Code (for Anthropic's), or Codex (for OpenAI's). More harnesses may follow (§18).
+This repository is the first step: it varies the models and, per agent, the harness, which is Pi or OpenCode (for any provider's models), Claude Code (for Anthropic's), Codex (for OpenAI's), or Google Antigravity (for models served through `agy`, including Gemini, Claude, and GPT models). More harnesses may follow (§18).
 
 It is packaged as a gem for easy installation, but it is intentionally not a general-purpose framework.
 
-agent-council is a small Ruby CLI that runs the **same prompt** through several AI harness/provider/model combinations, under the Pi, OpenCode, Claude Code, or Codex coding-agent harness, and saves each final response to a deterministic Markdown file.
+agent-council is a small Ruby CLI that runs the **same prompt** through several AI harness/provider/model combinations, under the Pi, OpenCode, Claude Code, Codex, or Antigravity coding-agent harness, and saves each final response to a deterministic Markdown file.
 
 The objective is utility, not completeness. Given a config (§5), one command:
 
@@ -62,7 +62,7 @@ For example:
 
 ## 4. Architecture
 
-There are four harnesses, pi, Claude Code, Codex, and OpenCode, and the orchestration is harness-agnostic: it looks up each agent's harness class by its config entry's `harness` key (§5) in `AgentCouncil::Harnesses::BY_NAME` (`lib/agent_council/harnesses.rb`), so another harness is another such class, added there. Every config entry names its harness (§5); reports and `run.json` entries always record theirs, and one that gives none (hand-edited, or older than 0.1.0, when every agent ran under pi) is read as pi's. Each is a subclass of `AgentCouncil::Harnesses::Harness` (`lib/agent_council/harnesses/harness.rb`), used through class methods, never instantiated: it defines `NAME`, `argv`, `usage`, `error_message`, `final_response`, and `assistant_messages`, and inherits defaults for `env`, `exit_detail`, and `warnings` unless it overrides them, and for `model_label`, which reads an agent's provider and model back from its command line for `agent-council-ps`; `NAME` is both the config value and the executable that `argv` runs, which the startup check looks for on `PATH`, and goes into filenames unsanitized, so it must be filename-safe. In `Harness`, the methods a harness must define raise `NoMethodError`, as calling a missing method would, so a harness missing one fails only its agents, not the whole run. `env` gives the variables an agent's process needs beyond its `TMPDIR` (Claude Code's `CLAUDE_CODE_TMPDIR`, OpenCode's database and injected config, §11), each a String, and may write files into the scratch dir. Claude Code and Codex take no provider argument, so their entries' provider only labels the agent. The scaffolding text (§10) is shared.
+There are five harnesses, pi, Claude Code, Codex, OpenCode, and Antigravity, and the orchestration is harness-agnostic: it looks up each agent's harness class by its config entry's `harness` key (§5) in `AgentCouncil::Harnesses::BY_NAME` (`lib/agent_council/harnesses.rb`), so another harness is another such class, added there. Every config entry names its harness (§5); reports and `run.json` entries always record theirs, and one that gives none (hand-edited, or older than 0.1.0, when every agent ran under pi) is read as pi's. Each is a subclass of `AgentCouncil::Harnesses::Harness` (`lib/agent_council/harnesses/harness.rb`), used through class methods, never instantiated: it defines `NAME`, `argv`, `usage`, `error_message`, `final_response`, and `assistant_messages`, and inherits defaults for `env`, `stdin_data`, `exit_detail`, and `warnings` unless it overrides them, and for `model_label`, which reads an agent's provider and model back from its command line for `agent-council-ps`; `NAME` is both the config value and the executable that `argv` runs, which the startup check looks for on `PATH`, and goes into filenames unsanitized, so it must be filename-safe. In `Harness`, the methods a harness must define raise `NoMethodError`, as calling a missing method would, so a harness missing one fails only its agents, not the whole run. `env` gives the variables an agent's process needs beyond its `TMPDIR` (Claude Code's `CLAUDE_CODE_TMPDIR`, OpenCode's database and injected config, §11), each a String, and may write files into the scratch dir. `stdin_data` transforms the prompt bytes piped to stdin (by default unchanged; Antigravity wraps the prompt with the scaffolding as an NDJSON user message, §11). Claude Code, Codex, and Antigravity take no provider argument, so their entries' provider only labels the agent. The scaffolding text (§10) is shared.
 
 **Labels.** The short labels (`#1 provider / model`) don't show the harness. They appear in the lines printed as agents start and finish, result tables, the consolidation prompt, and a consolidated report's `### Sources` table and `sources` front matter. The startup agent list, each report's byline table, and the findings file's legend (`#1 pi / provider / model`) do show it. Short labels don't need the harness to stay unique: the only ones used as lookup keys are the analysts', which match reports to their `run.json` entries and to the configured agents, and each carries its agent number. Nor does the consolidator need it in the labels, since each report it reads states its harness in its byline (§12). So they stay as they are, and a mixed run's output reads the same as before.
 
@@ -76,6 +76,7 @@ Ruby CLI
    +-- Claude Code + model C
    +-- Codex + model D
    +-- OpenCode + model E
+   +-- Antigravity + model F
 ```
 
 ---
@@ -114,9 +115,9 @@ consolidator:              # optional; synthesizes the agents' reports (§12)
   model: MODEL_ID_HERE
 ```
 
-Every entry gives `harness`, `provider`, and `model`, each a nonblank string; there are no defaults, and no `defaults:` section supplying them (one was considered and rejected). A default harness or provider would go stale as harnesses change (pi is the right default only as long as it is), and a `defaults:` section's provider would apply across harnesses whose providers differ. `harness` is `pi`, `claude`, `codex`, or `opencode`; an unknown one is rejected at startup (with `--consolidate`, only the consolidator's, since no analysts run). A `claude` entry's provider is not passed to Claude Code (§4) and only labels the agent (e.g. `bedrock`, for a `claude` set up to use it); likewise a `codex` entry's, since Codex uses the `model_provider` its config names. A config error lists every bad entry, each named by its key (`'agents' entry #2`, `'consolidator'`) with every problem it has, so one edit fixes them all; when an entry gives no harness, a line saying what every entry needs follows, and, if no entry gives one (as in a 0.1.0 config, which ran everything under pi), a hint to add `harness: pi`. A run made by 0.1.0, when every entry ran under pi, has a config copy without `harness`; `--consolidate` rejects its consolidator like any other entry, with a hint to add `harness: pi`, while its reports and `run.json` are still read as pi's.
+Every entry gives `harness`, `provider`, and `model`, each a nonblank string; there are no defaults, and no `defaults:` section supplying them (one was considered and rejected). A default harness or provider would go stale as harnesses change (pi is the right default only as long as it is), and a `defaults:` section's provider would apply across harnesses whose providers differ. `harness` is `pi`, `claude`, `codex`, `opencode`, or `agy`; an unknown one is rejected at startup (with `--consolidate`, only the consolidator's, since no analysts run). A `claude` entry's provider is not passed to Claude Code (§4) and only labels the agent (e.g. `bedrock`, for a `claude` set up to use it); likewise a `codex` entry's (since Codex uses the `model_provider` its config names) and an `agy` entry's. A config error lists every bad entry, each named by its key (`'agents' entry #2`, `'consolidator'`) with every problem it has, so one edit fixes them all; when an entry gives no harness, a line saying what every entry needs follows, and, if no entry gives one (as in a 0.1.0 config, which ran everything under pi), a hint to add `harness: pi`. A run made by 0.1.0, when every entry ran under pi, has a config copy without `harness`; `--consolidate` rejects its consolidator like any other entry, with a hint to add `harness: pi`, while its reports and `run.json` are still read as pi's.
 
-Exact provider and model identifiers must be verified against the installed harness: `pi --list-models` for pi, the names and aliases `claude --model` accepts for Claude Code, the names `codex --model` accepts for Codex (`codex debug models` lists those of its own catalog, not a custom `model_provider`'s), and `opencode models` for OpenCode, whose `provider/model` names give an entry's `provider` (before the first `/`) and `model` (after it); the harness joins them again for `--model`.
+Exact provider and model identifiers must be verified against the installed harness: `pi --list-models` for pi, the names and aliases `claude --model` accepts for Claude Code, the names `codex --model` accepts for Codex (`codex debug models` lists those of its own catalog, not a custom `model_provider`'s), `opencode models` for OpenCode (whose `provider/model` names give an entry's `provider` before the first `/` and `model` after it; the harness joins them again for `--model`), and `agy models` for Antigravity (whose slugs already encode reasoning effort).
 
 They belong in configuration because available models and names change frequently.
 
@@ -163,7 +164,7 @@ Agents run concurrently, one Ruby thread per agent, each driving one harness pro
 `AgentCouncil::WorkerPool` (`lib/agent_council/worker_pool.rb`) also handles signals, keeping the main thread free to take them. The README's [Stopping a run](README.md#stopping-a-run) section describes what Ctrl-C and the other signals do; the reasons behind that behavior are:
 
 - **Each agent leads its own process group**, so the terminal's signals reach only agent-council, which then stops the agents itself, in an orderly way, and Ctrl-Z suspends agent-council without suspending the agents under it. It also lets the user stop one agent, by the pid printed as it starts (its group's ID), while the others go on: an agent so stopped is an ordinary failure, reported with the signal that stopped it (see [RUNAWAY_AGENTS.md](RUNAWAY_AGENTS.md#stopping-one-agent)).
-- **Agents get SIGTERM and a shared grace period before being killed**, so the harness can stop the commands it started (pi, Claude Code, and Codex do; OpenCode doesn't: checked for 1.19.6, a running `sleep`, in a process group of its own, survived SIGTERM to the agent's group, and `opencode` was still running 5 seconds later, so it is killed and its command left running; checked for Codex 0.167.0: a running `sleep` was gone after `codex` got SIGTERM; checked for Claude Code 2.1.325: a command its Bash tool was running, in the foreground or with `run_in_background`, ran in a process group of its own, which agent-council's SIGTERM to the agent's group doesn't reach, and ended when `claude` got SIGTERM); a second signal skips the wait for a user who doesn't want to.
+- **Agents get SIGTERM and a shared grace period before being killed**, so the harness can stop the commands it started (pi, Claude Code, Codex, and Antigravity do; OpenCode doesn't: checked for 1.19.6, a running `sleep`, in a process group of its own, survived SIGTERM to the agent's group, and `opencode` was still running 5 seconds later, so it is killed and its command left running; checked for Codex 0.167.0: a running `sleep` was gone after `codex` got SIGTERM; checked for Claude Code 2.1.325: a command its Bash tool was running, in the foreground or with `run_in_background`, ran in a process group of its own, which agent-council's SIGTERM to the agent's group doesn't reach, and ended when `claude` got SIGTERM; checked for Antigravity 1.5.22: a running `sleep 60` ended when `agy` got SIGTERM, and `agy` emitted a terminal `result` event with `status: "ERROR"`, `error: "interrupted"`, and its token usage before exiting 1); a second signal skips the wait for a user who doesn't want to.
 - **agent-council then dies by the signal** rather than exiting normally, so a shell (e.g. one running it in a loop) sees it was killed and stops too. SIGQUIT exits 131 instead, since a core dump is no use here.
 - **Extra SIGHUPs are ignored**, since a closing terminal can send them in pairs, and **signals agent-council was started ignoring stay ignored**, so `nohup` works.
 - **SIGQUIT isn't trapped under JRuby**, where the JVM reserves it for thread dumps.
@@ -182,7 +183,7 @@ agent-council does not:
 - ask models to identify themselves;
 - add model-specific output instructions.
 
-Execution metadata stays outside the substantive prompt: the scratch dir is referred to only as `$TMPDIR` in the system-prompt scaffolding, which is identical for every agent, and model identity is in the report's front matter.
+Execution metadata stays outside the substantive prompt: the scratch dir is referred to only as `$TMPDIR` in the shared scaffolding (appended to the system prompt, or prepended to the user message for Antigravity, §11), which is identical for every agent, and model identity is in the report's front matter.
 
 ---
 
@@ -205,7 +206,7 @@ The harness is started with an argv array, not through a shell.
 
 Agents are analyzers, not modifiers.
 
-The scaffolding appended to each agent's system prompt (`Harnesses.scaffold_text` in `lib/agent_council/harnesses/scaffold.rb`, shared by every harness) states the rules agents get, and the README's [How it works](README.md#how-it-works-and-what-the-agents-are-told) section summarizes them. They are instructions, not enforced restrictions: each harness's tool limit (pi's `--tools` allowlist, which activates only the built-in, extension, and custom tools it lists, and the MCP tools that `codemode`, `tool_search`, and `mcp__*` reach, §11; Claude Code's `--tools`; OpenCode's denied edit permission; Codex has none, §11) is the only restriction agent-council enforces (Claude Code's own sandbox can also restrict Claude Code agents if Claude Code's settings enable it, and the analyzed repository's settings can enable or disable it; Codex's sandbox restricts Codex agents as the user's Codex config sets it; §11), and the shell tool remains a full shell running as the user (see [CAUTIONS.md](CAUTIONS.md) and the README's [Safety and privacy](README.md#safety-and-privacy)). A shell is kept because investigation (`git log`, dependency inspection, running a documented command) is much of what makes an analysis useful.
+The scaffolding appended to each agent's system prompt (or prepended to the user message for Antigravity, §11; `Harnesses.scaffold_text` in `lib/agent_council/harnesses/scaffold.rb`, shared by every harness) states the rules agents get, and the README's [How it works](README.md#how-it-works-and-what-the-agents-are-told) section summarizes them. They are instructions, not enforced restrictions: each harness's tool limit (pi's `--tools` allowlist, which activates only the built-in, extension, and custom tools it lists, and the MCP tools that `codemode`, `tool_search`, and `mcp__*` reach, §11; Claude Code's `--tools`; OpenCode's denied edit permission; Antigravity's `--settings` permission denials for `write_file(*)`, `execute_url(*)`, and `download_url(*)`; Codex has none, §11) is the only restriction agent-council enforces (Claude Code's own sandbox can also restrict Claude Code agents if Claude Code's settings enable it, and the analyzed repository's settings can enable or disable it; Codex's sandbox restricts Codex agents as the user's Codex config sets it; Antigravity's terminal sandbox restricts Antigravity shell commands if enabled in the user's `agy` config — `agent-council` does not pass `--sandbox`; §11), and the shell tool remains a full shell running as the user (see [CAUTIONS.md](CAUTIONS.md) and the README's [Safety and privacy](README.md#safety-and-privacy)). A shell is kept because investigation (`git log`, dependency inspection, running a documented command) is much of what makes an analysis useful.
 
 The rules follow from agents running concurrently in the user's own working tree:
 
@@ -285,7 +286,7 @@ codex exec --json --ephemeral --skip-git-repo-check --color never
 Checked with codex-cli 0.167.0:
 
 - `-c developer_instructions=...` adds the scaffolding to the system prompt (checked: an instruction given this way was followed). It replaces any `developer_instructions` the user's config sets; Codex has no option that appends.
-- `--skip-git-repo-check` is needed outside a git repository Codex trusts: without it Codex refuses ("Not inside a trusted directory"), while pi, Claude Code, and OpenCode agents run anywhere (OpenCode checked).
+- `--skip-git-repo-check` is needed outside a git repository Codex trusts: without it Codex refuses ("Not inside a trusted directory"), while pi, Claude Code, OpenCode, and Antigravity agents run anywhere (OpenCode and Antigravity checked).
 - Codex's `read-only` and `workspace-write` sandboxes also block network access unless the user's config allows it (checked with `codex sandbox`: `curl` couldn't resolve a host under either, and worked unsandboxed).
 - No `--sandbox` or approval option is passed: the user's `sandbox_mode` applies, as in an interactive session (§11's premise). The user's `approval_policy` doesn't: `codex exec` never asks, so a command that needs approval is refused (checked: an agent told `approval_policy="on-request"` reported `never`, and `"untrusted"` made `codex exec` exit with "no longer supported"). Under `read-only`, Codex's default, commands can write nothing, `$TMPDIR` included (checked: "read-only file system"), so agents get no scratch space although the scaffolding offers it; under `workspace-write`, `$TMPDIR` is writable (checked), and so is the analyzed repository. Forcing `read-only` was tried and dropped: it overrode the user's setting, and the scaffolding would have needed a variant without scratch space.
 - No tool is withheld: this Codex version has no option for it. Codex agents keep `apply_patch` (file editing) and the subagent tools (`spawn_agent` and others); `--disable multi_agent`, `-c features.multi_agent=false`, and `-c include_apply_patch_tool=false` each left them in the rendered prompt (`codex debug prompt-input`). The README says so. The subagent tools fail, though: under `--ephemeral`, `spawn_agent` fails with "collab spawn failed: ... no rollout found for thread id" (on stderr; the stream shows only the agent's `wait`), and the agent carries on alone (checked with codex-cli 0.167.0). That also keeps usage whole: without `--ephemeral`, a subagent ran, and its tokens (31,708 input in its own session) were not in its parent's `turn.completed`, which matched the parent's session alone. If a Codex version lets `--ephemeral` agents spawn, usage will undercount them.
@@ -319,7 +320,7 @@ OPENCODE_CONFIG_CONTENT={"instructions":["<scratch>/agent-council-scaffold.md"],
 - `experimental.continue_loop_on_deny`: `opencode run` refuses every `ask` (no `--auto` is passed, as `codex exec` refuses approvals), and by default a refusal ends the session, leaving the model's lead-in as the report. With this, the agent sees the refusal and goes on.
 - `agent.title.disable`: the title agent's request isn't in the stream, so its usage wouldn't be counted.
 - `snapshot: false`: snapshots (for undo) copy the project's files, untracked ones included, into OpenCode's data dir, kept after the run.
-- `OPENCODE_DB` in the scratch dir: the session is deleted with the scratch dir when the agent finishes, so it isn't kept (the other harnesses save none), and concurrent agents don't share one SQLite database. opencode 1.2.4 ignored it.
+- `OPENCODE_DB` in the scratch dir: the session is deleted with the scratch dir when the agent finishes, so it isn't kept (pi, Claude Code, and Codex save none either; Antigravity is the exception), and concurrent agents don't share one SQLite database. opencode 1.2.4 ignored it.
 
 **Context.** OpenCode behaves as in an interactive session started in the analyzed repository: the user's config and plugins apply, and so do the project's `AGENTS.md` files and `opencode.json`, with no trust step. If the project has a `.opencode` directory, OpenCode writes a `.gitignore` there. An inherited `OPENCODE_PERMISSION` is left alone.
 
@@ -327,19 +328,41 @@ OPENCODE_CONFIG_CONTENT={"instructions":["<scratch>/agent-council-scaffold.md"],
 
 **Subagents.** The `task` tool's subagents run, but their usage isn't in the parent's stream, so it isn't counted.
 
+### Antigravity
+
+**Invocation.** One `agy` process per agent, started from an argv array (§9), with the prompt wrapped as one NDJSON user message on stdin (`AntigravityHarness.stdin_data`):
+
+```text
+agy --input-format stream-json --output-format stream-json --disable-slash-commands \
+    --model MODEL --settings '{"permissions":{"deny":["write_file(*)","execute_url(*)","download_url(*)"]}}'
+```
+
+- `--input-format stream-json` is used instead of `-p`: `agy -p` takes its prompt as a string argv value rather than reading stdin, whereas `--input-format stream-json` reads one NDJSON user message per line from stdin and exits cleanly on EOF (checked with `agy` 1.5.22).
+- `--disable-slash-commands` disables slash command and prompt-level skill expansion in print mode.
+- `agy` has no system-prompt flag or settings key, so `AntigravityHarness.stdin_data` prepends `Harnesses.scaffold_text` to the user message (for `agy` only, rather than appending to the system prompt).
+- `--settings` merges `permissions` over `~/.gemini/antigravity-cli/settings.json` for the session without saving it (checked with `agy` 1.5.22: `agy` started cleanly with all three deny rules, `write_file(*)` blocked `write_file` and `edit_file`, and user `permissions.allow` rules for MCP remained active; whether user `permissions.deny` rules also merge and whether every write-ish, browser, or download tool maps to these actions are not exhaustively verified). `agent-council` does not pass `--sandbox` or `--mode`, so shell commands stay governed by the user's `agy` settings (`$TMPDIR` is writable from the shell, while file tools are read-only because `write_file(*)` is denied).
+- **Sessions persist on disk.** `agy` 1.5.22 has no `--no-session` or `--ephemeral` flag, so each agent saves a conversation database under `~/.gemini/antigravity-cli/conversations/` (`agy conversations clean` removes old ones).
+
+**Context.** Antigravity behaves as in an interactive session started in the analyzed repository: workspace rules (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`), hooks (`.agents/hooks.json`), skills (prompt-level skill expansion is disabled by `--disable-slash-commands`), plugins, and MCP servers load subject to `agy`'s workspace trust rules.
+
+**Billing.** agent-council leaves authentication and billing to `agy`: an agent uses whatever account or provider `agy` would at the user's terminal (Google AI subscription, Gemini API key when `modelProvider: "gemini"`, or Vertex AI). The entry's provider only labels the agent.
+
+**Subagents.** Subagent tools cannot be disabled via CLI flags; as with OpenCode, their token usage may not appear in the parent's `result.usage`.
+
 ### MCP servers load, in every harness
 
-Agents get the MCP servers the user has configured for their harness, as an interactive session would: pi's (`~/.pi/agent/mcp.json`, a trusted project's, and extensions'), Claude Code's (the user's, plugins', and the project's approved ones), Codex's (`config.toml`, plugins, the apps connectors, and a trusted project's), and OpenCode's (the user's config, plugins', and the project's `opencode.json`). agent-council passes no MCP option. Leaving them out would make agents worse at the user's own work (a coverage server, an issue tracker, internal docs), which matters more here than isolation (§11's premise).
+Agents get the MCP servers the user has configured for their harness, as an interactive session would: pi's (`~/.pi/agent/mcp.json`, a trusted project's, and extensions'), Claude Code's (the user's, plugins', and the project's approved ones), Codex's (`config.toml`, plugins, the apps connectors, and a trusted project's), OpenCode's (the user's config, plugins', and the project's `opencode.json`), and Antigravity's (`~/.gemini/config/mcp_config.json` and `<workspace>/.agents/mcp_config.json`). agent-council passes no MCP option. Leaving them out would make agents worse at the user's own work (a coverage server, an issue tracker, internal docs), which matters more here than isolation (§11's premise).
 
 The cost is risk, which [CAUTIONS.md](CAUTIONS.md) and the README's Safety section state prominently. A server that writes (posting to chat, commenting on an issue, changing a ticket) is available to every agent, held back only by the scaffolding's read-only instructions, and a council would do it once per agent; and each agent starts every server it loads, so a server that acts merely by starting acts once per agent. The user's remedy is their own config (remove or disable the server), or an environment without it.
 
-How each harness exposes the tools (checked with pi 1.5.2, Claude Code 2.1.329, codex-cli 0.167.0, and opencode 1.19.6, calling a `version` tool on a local stdio server):
+How each harness exposes the tools (checked with pi 1.5.2, Claude Code 2.1.329, codex-cli 0.167.0, opencode 1.19.6, and agy 1.5.22, calling a `version` tool on a local stdio server):
 
 - **pi** exposes MCP tools through its `codemode` tool by default, so `codemode` is in the `--tools` allowlist (checked: without it, agents had no MCP access). A server with direct exposure has its tools activated only if `--tools` names them, so `mcp__*` is listed too (checked: without it, a direct server's tool was unavailable). A server with deferred exposure has its tools loaded by `tool_search`, so that is listed as well; it loads only MCP tools (checked: `tool_search` for `write` and `edit` found nothing). Since naming an `mcp__` entry makes `--tools` filter MCP tools by name, pi's resource tools (`list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`) are listed too. A `codemode` script can call only the allowlisted tools and MCP tools (checked: its `tools` object had them and the resource tools, and no `write`), plus pi's `models` API (`models.classify`, `models.generateImages`), which calls models itself; pi reports that usage on the `codemode` tool result, so `PiHarness.usage` counts tool results' usage along with assistant messages'. `tool_search` is listed for deferred exposure but also finds codemode-exposed tools, which `codemode` reaches anyway. Listing `codemode` activates it even when the user's pi settings set `autoEnableCodemode` to false; agents can't otherwise reach MCP tools with the default exposure. pi doesn't ask before a tool runs, so pi agents can call any MCP tool they get. A failed MCP call reaches a pi agent as a tool result marked `isError`, which the agent can read; agent-council doesn't warn of it (`PiHarness.warnings` returns none), unlike Claude Code's, Codex's, and OpenCode's refused calls, since a pi failure is an ordinary tool error, not a refusal, and pi reports a server that fails to start only in its interactive UI. Unlisted extension tools stay out of reach even with `codemode` and `tool_search`: pi drops tools the allowlist doesn't match before registering them, and both reach only registered tools (pi 1.5.2's `_refreshToolRegistry`, `_getCallableTools`).
 - **Claude Code** loads the servers, but `-p` can't ask permission, so an MCP call goes through only if a permission rule allows it (e.g. `mcp__server` in `permissions.allow`); otherwise it is refused and lands in `permission_denials`, which `ClaudeCodeHarness.warnings` reports. MCP tools are not added to `--allowedTools`: that would give agents more than an interactive session has without the user's approval.
 - **Codex** loads the servers, but `codex exec` never asks for approval, so an MCP call goes through only if the user's config approves the tool in advance (`default_tools_approval_mode = "approve"` on a server, or `approval_mode = "approve"` on one of its tools); otherwise the `mcp_tool_call` item fails with "MCP tool call requires approval, but approval policy is never", which `CodexHarness.warnings` reports.
 
 - **OpenCode** loads the servers, and MCP tools need no permission by default, so an agent can call them unless the user's permissions set them to `ask` (then refused, with a warning) or `deny` (checked with opencode 1.19.6).
+- **Antigravity** loads the servers, and MCP tools default to `ask`, so in headless mode an MCP call goes through only if a `permissions.allow` rule covers it (e.g. `mcp(server/*)`); otherwise it is soft-denied and reported in `result.denied_actions`, which `AntigravityHarness.warnings` surfaces (checked with `agy` 1.5.22).
 
 0.2.0 and the Codex harness's first version turned MCP off instead (pi's `--no-mcp`, Claude Code's `--strict-mcp-config`, and for Codex a per-server `enabled=false` table built from `codex mcp list`, plus `--disable apps`). That was reversed: it crippled agents relative to the user's setup, and Codex's version was fragile (a plugin's server in the listing made the override fail with "invalid transport", failing every agent). `pi-models` still passes `--no-mcp`, since it only lists models and runs no agent.
 
@@ -431,6 +454,20 @@ The parser and the invocation live in `AgentCouncil::Harnesses::OpenCodeHarness`
 
 Not yet observed for OpenCode: an agent that hits a usage limit or a context overflow, and the stderr of a nonzero exit without an `error` event.
 
+### Antigravity
+
+agent-council reads `agy --output-format stream-json`'s event stream, one JSON object per line, keyed by `event` (`init`, `step_update`, `result`), with each payload under a key of the same name:
+
+- the report is the terminal `result` event's `response` when `status == "SUCCESS"` and nonblank;
+- `assistant_messages` groups `step_update` events with `step_type == "agent_response"` by `step_index` and joins their streamed `text_delta` fragments;
+- the agent failed if there is no `result` event, if `status != "SUCCESS"` (the reason is `result.error`, else `finished_reason`), if `finished_reason` is `print_timeout`, `interrupted`, `error`, `length`, `content-filter`, or `max_tokens`, or if `response` is blank (noting any refused actions); a nonzero exit is explained from `result.error` first, then any `AGY_ERROR` line on stderr or stdout (extracting `short_error`/`message`/`error` from JSON when present), then stderr's first line;
+- soft-denied tool calls (actions that required interactive approval in headless mode) appear in `result.denied_actions` (`display_name` / `action`), which `AntigravityHarness.warnings` reports;
+- usage comes from the terminal `result.usage` only: `input_tokens` (which excludes cached input), `output_tokens` (which includes `thinking_tokens`), `cache_read_tokens`, `cache_write` as `0`, and no `cost` (so `known_cost` treats it as unknown, like Codex).
+
+The parser and the invocation live in `AgentCouncil::Harnesses::AntigravityHarness` (`lib/agent_council/harnesses/antigravity_harness.rb`). The specs read streams recorded from `agy` 1.5.22 (`spec/fixtures/antigravity/`), with local paths replaced by `/repo` and conversation IDs renumbered.
+
+Not yet observed in live `agy` runs: expired/missing auth, quota-exhaustion responses, live `AGY_ERROR` stderr lines (parsed from the binary's `short_error` JSON format), and whether user `permissions.deny` rules survive `--settings` merging.
+
 ---
 
 ## 14. Output Directory
@@ -503,11 +540,12 @@ lib/
     harnesses.rb         # harnesses by name (AgentCouncil::Harnesses)
     harnesses/
       harness.rb         # the base class every harness subclasses (Harness)
-      scaffold.rb        # the read-only scaffolding every harness appends
+      scaffold.rb        # the read-only scaffolding every harness gives agents
       pi_harness.rb      # pi-specific behavior (AgentCouncil::Harnesses::PiHarness)
       claude_code_harness.rb  # Claude Code-specific behavior (ClaudeCodeHarness)
       codex_harness.rb   # Codex-specific behavior (CodexHarness)
       opencode_harness.rb  # OpenCode-specific behavior (OpenCodeHarness)
+      antigravity_harness.rb  # Antigravity-specific behavior (AntigravityHarness)
     templates/           # runtime data files (resolved via __dir__, shipped in the gem)
       consolidate_prompt.md  # instructions template for the consolidator
       analyst_format.md      # report-format addendum for analysts
@@ -526,6 +564,7 @@ examples/                # pure, non-runtime samples (prompts/ and configs/ ship
     single.yml
     consolidated.yml
     mixed-harness.yml
+    antigravity.yml
   results/               # sample output; not shipped in the gem
 
 agent-council-reports/   # created on demand; gitignored in this repository
@@ -555,9 +594,9 @@ New gems are added only if they solve a meaningful problem that would otherwise 
 
 ## 18. Status and Future Work
 
-agent-council is at an early stage (0.x), so it does only what its core job needs. Features we hope to add include support for more harnesses and telling a Claude Code agent's billing source (subscription or API key) apart in `run.json` (§11). A missing feature is usually just not built yet.
+agent-council is at an early stage (0.x), so it does only what its core job needs. Features we hope to add include support for more harnesses and telling a Claude Code or Antigravity agent's billing source (subscription or API key) apart in `run.json` (§11). A missing feature is usually just not built yet.
 
-Worth considering, not decided: an option to keep agents' sessions. Every harness now runs agents without keeping their sessions (pi's `--no-session`, Claude Code's `--no-session-persistence`, and Codex's `--ephemeral` save none; OpenCode's goes to `OPENCODE_DB` in the scratch dir, deleted when the agent finishes), so a council doesn't flood the user's history and concurrent OpenCode agents don't share a database. A user might still want a session, to see what an agent did beyond its report or to recover usage the stream leaves out (OpenCode's subagents). An option for it would apply to every harness, and for OpenCode would keep each agent's own database (in the run directory, say) rather than use the user's.
+Worth considering, not decided: an option to keep agents' sessions. Four harnesses now run agents without keeping their sessions (pi's `--no-session`, Claude Code's `--no-session-persistence`, and Codex's `--ephemeral` save none; OpenCode's goes to `OPENCODE_DB` in the scratch dir, deleted when the agent finishes), so a council doesn't flood the user's history and concurrent OpenCode agents don't share a database. Antigravity (`agy` 1.5.22) is the exception: it has no ephemeral flag and always persists conversations under `~/.gemini/antigravity-cli/conversations/`. A user might still want a session, to see what an agent did beyond its report or to recover usage the stream leaves out (OpenCode's subagents). An option for it would apply to every harness, and for OpenCode would keep each agent's own database (in the run directory, say) rather than use the user's.
 
 `REVIEW_NOTES.md` separately tracks review findings that were considered and don't need to be re-raised: accepted risks and non-issues.
 

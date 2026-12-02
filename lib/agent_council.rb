@@ -179,11 +179,12 @@ module AgentCouncil
     scratch_dir = Dir.mktmpdir('agent-council-')
     argv = harness.argv(provider, model)
     env = agent_env(scratch_dir, harness)
+    stdin = harness.stdin_data(prompt)
     (stdout, stderr, status), elapsed = timed do
       if pool
-        pool.capture3(env, *argv, stdin_data: prompt, tag: label)
+        pool.capture3(env, *argv, stdin_data: stdin, tag: label)
       else
-        Open3.capture3(env, *argv, stdin_data: prompt)
+        Open3.capture3(env, *argv, stdin_data: stdin)
       end
     end
     # Harness output is UTF-8. WorkerPool#capture3 already returns it as such,
@@ -247,9 +248,9 @@ module AgentCouncil
 
   # The harness's warnings about an agent: what the harness kept it
   # from doing, or errors it hit without failing (see
-  # ClaudeCodeHarness.warnings, CodexHarness.warnings, and
-  # OpenCodeHarness.warnings), which a report may lack, or which may be
-  # why the agent failed. Advisory only: failing to read them must not
+  # ClaudeCodeHarness.warnings, CodexHarness.warnings,
+  # OpenCodeHarness.warnings, and AntigravityHarness.warnings), which a report
+  # may lack, or which may be why the agent failed. Advisory only: failing to read them must not
   # fail an agent whose report is saved, so that becomes a warning too.
   # Each is a plain_line, so wherever it goes (console, report, run.json,
   # and so anything that prints run.json's values) it can't carry a
@@ -350,8 +351,9 @@ module AgentCouncil
     [fields, match.post_match]
   end
 
-  # The exact bytes piped to each analyst harness: the user's prompt, less
-  # one trailing newline, then a blank line and the report-format addendum.
+  # The substantive prompt for each analyst harness (piped verbatim unless the
+  # harness overrides stdin_data): the user's prompt, less one trailing
+  # newline, then a blank line and the report-format addendum.
   module_function def compose_analyst_prompt(prompt, addendum)
     "#{prompt.chomp}\n\n#{addendum}"
   end

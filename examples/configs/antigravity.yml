@@ -1,0 +1,20 @@
+# Sample Google Antigravity ensemble: runs under your own `agy` setup
+# (Google AI subscription, Gemini API key, or Vertex AI — see "Choosing a
+# harness" in the README). Run `agy models` to list available model slugs.
+# `provider` is a label only; use `google` (or `anthropic` / `openai` when
+# selecting non-Gemini models served through Antigravity).
+agents:
+  - harness: agy
+    provider: google
+    model: gemini-4-neon-high
+  - harness: agy
+    provider: google
+    model: gemini-4-carbon-high
+  - harness: agy
+    provider: anthropic
+    model: claude-sonnet-5-5-high
+
+consolidator:
+  harness: agy
+  provider: google
+  model: gemini-4-neon-medium

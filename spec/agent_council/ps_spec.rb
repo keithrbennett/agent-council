@@ -266,6 +266,12 @@ RSpec.describe AgentCouncil::Ps do
       .to eq('anthropic/claude-x')
   end
 
+  it 'identifies an agy agent and its model' do
+    agent = entry('agy --input-format stream-json --output-format stream-json --model gemini-4-neon-high')
+    expect(described_class.harness_name(agent)).to eq('agy')
+    expect(described_class.model_label(agent)).to eq('gemini-4-neon-high')
+  end
+
   it 'reads --provider and --model from a command line that names no harness' do
     expect(described_class.model_label(entry('node cli.js -p --model m'))).to eq('m')
   end

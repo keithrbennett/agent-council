@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A fifth harness: Google Antigravity (`harness: agy`).** Agents (and
+  the consolidator) can now run under Google's `agy` CLI (tested with
+  1.5.22), billed however your `agy` login is (Google AI subscription,
+  Gemini API key, or Vertex AI). `provider` is label-only and `model` is
+  a slug from `agy models`. Prompts are piped as one NDJSON `user`
+  message via `--input-format stream-json --output-format stream-json
+  --disable-slash-commands` with the shared read-only scaffolding
+  prepended (`Harness.stdin_data`). Session-only `--settings` merges
+  `permissions.deny` rules for `write_file(*)`, `execute_url(*)`, and
+  `download_url(*)` while leaving user allow rules, MCP servers, and the
+  terminal sandbox intact. Token usage is read from the terminal `result`
+  event without cost (`known_cost` treats Antigravity runs as unknown
+  cost, like Codex), and headless soft-denials (`result.denied_actions`)
+  surface as warnings. Unlike the other harnesses, `agy` has no ephemeral
+  flag and persists conversations under
+  `~/.gemini/antigravity-cli/conversations/` (`agy conversations clean`).
 - **A new `CAUTIONS.md` document spells out the division of responsibility
   and token/cost estimation pitfalls.** It states plainly that
   agent-council is a process orchestrator, not a sandbox, security

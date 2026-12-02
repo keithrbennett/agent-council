@@ -18,8 +18,9 @@ RSpec.describe AgentCouncil::Harnesses::Harness do
     end
   end
 
-  it 'gives no variables and no warnings by default' do
+  it 'gives no variables, no warnings, and the prompt unchanged on stdin by default' do
     expect(described_class.env('/scratch')).to eq({})
+    expect(described_class.stdin_data('hello')).to eq('hello')
     expect(described_class.warnings('')).to eq([])
   end
 

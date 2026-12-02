@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # End-to-end runs of exe/agent-council against a fake `pi` (and, for other
-# harnesses, a fake `claude`, `codex`, or `opencode`; see write_fake_claude,
-# write_fake_codex, and write_fake_opencode), mostly for Ctrl-C:
+# harnesses, a fake `claude`, `codex`, `opencode`, or `agy`; see
+# write_fake_claude, write_fake_codex, write_fake_opencode, and
+# write_fake_agy), mostly for Ctrl-C:
 # SIGINT goes to agent-council's whole process group, as a terminal sends it.
 # Agents run in process groups of their own, so they should get only the
 # SIGTERM agent-council sends them; a fake pi that gets SIGINT records it.
@@ -650,6 +651,65 @@ RSpec.describe 'agent-council end to end' do
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].first['usage'])
       .to eq('input' => 1000, 'output' => 200, 'cache_read' => 200, 'cache_write' => 0, 'cost' => 0.25)
+  end
+
+  # A fake agy. Saves its argv, one argument per line, to
+  # bin_dir/agy_argv_<model>, and its stdin to bin_dir/agy_stdin_<model>, then
+  # answers by model: split with a split report, anything else with a plain
+  # one.
+  def write_fake_agy
+    stream = ->(text) do
+      [{ event: 'init', conversation_id: 'c1', init: { model: 'm1', cwd: '/repo', tools: [] } },
+        { event:       'step_update',
+          step_update: { conversation_id: 'c1', step_index: 1, state: 'DONE',
+                         step_type: 'agent_response', text_delta: text } },
+        { event:  'result',
+          result: { conversation_id: 'c1', status: 'SUCCESS', response: text, num_turns: 1,
+                    usage: { input_tokens: 1000, output_tokens: 200, thinking_tokens: 50,
+                             cache_read_tokens: 300, total_tokens: 1200 } } }]
+        .map { |event| JSON.generate(event) }.join("\n")
+    end
+    write_executable('agy', <<~SH)
+      model=; prev=
+      for arg in "$@"; do [ "$prev" = --model ] && model=$arg; prev=$arg; done
+      printf '%s\\n' "$@" >"#{bin_dir}/agy_argv_$model"
+      cat >"#{bin_dir}/agy_stdin_$model"
+      case $model in
+        split) echo '#{stream.call(split_answer)}' ;;
+        *) echo '#{stream.call('Antigravity answer.')}' ;;
+      esac
+    SH
+  end
+
+  it 'runs agy agents, the consolidator included' do
+    write_fake_agy
+    entry = { 'harness' => 'agy', 'provider' => 'google' }
+    config = { 'agents' => [entry.merge('model' => 'm1')], 'consolidator' => entry.merge('model' => 'split') }
+    File.write(File.join(work_dir, 'config.yml'), YAML.dump(config))
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    %w[m1 split].each do |model|
+      argv = File.read(File.join(bin_dir, "agy_argv_#{model}")).lines(chomp: true)
+      expect(argv.each_cons(2)).to include(['--input-format', 'stream-json'],
+        ['--output-format', 'stream-json'], ['--model', model],
+        ['--settings', AgentCouncil::Harnesses::AntigravityHarness::SETTINGS])
+      expect(argv).to include('--disable-slash-commands')
+      stdin = JSON.parse(File.read(File.join(bin_dir, "agy_stdin_#{model}")))
+      expect(stdin['event']).to eq('user')
+      expect(stdin.dig('message', 'content')).to start_with(AgentCouncil::Harnesses.scaffold_text)
+    end
+    expect(JSON.parse(File.read(File.join(bin_dir, 'agy_stdin_m1'))).dig('message', 'content'))
+      .to include('Question?')
+    fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_agy_*').first))
+    expect(fields.values_at('harness', 'provider', 'model')).to eq(%w[agy google m1])
+    expect(body).to include('Antigravity answer.')
+    expect(reports('*_consolidated_agy_google_split_findings.md').size).to eq(1), output_report
+    run = JSON.parse(File.read(reports('run.json').first))
+    expect(run['analysts'].first['usage'])
+      .to eq('input' => 1000, 'output' => 200, 'cache_read' => 300, 'cache_write' => 0)
+    expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
   end
 
   it 'writes the run dir under --output-dir when given' do

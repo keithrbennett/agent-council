@@ -13,7 +13,10 @@ models; [OpenCode](https://opencode.ai/docs/cli), likewise for any
 provider's; [Claude Code](https://code.claude.com/docs), for Anthropic's,
 billed however your `claude` login is; or
 [Codex](https://developers.openai.com/codex/cli), for OpenAI's, billed
-however your `codex` login is. The agents can use any mix of
+however your `codex` login is; or
+[Google Antigravity](https://antigravity.google/docs/getting-started)
+(`agy`), billed however your `agy` login is (Google AI subscription,
+Gemini API key, or Vertex AI). The agents can use any mix of
 harnesses, providers, and models, including the same model more than
 once, or under each harness.
 
@@ -150,7 +153,7 @@ in detail.
    [`pi` CLI](https://github.com/earendil-works/pi) (`pi --version`). See
    [Prerequisites](#prerequisites), or [INSTALL.md](INSTALL.md) if you
    need to install Ruby too. These steps run every agent under pi; to
-   run agents under OpenCode, Claude Code, or Codex as well, or instead (then
+   run agents under OpenCode, Claude Code, Codex, or Antigravity as well, or instead (then
    without pi), see [Choosing a harness](#choosing-a-harness).
 2. **Set up credentials for at least one provider in pi** (see
    [pi's documentation][pi-docs]), then list the models available to pi
@@ -244,9 +247,14 @@ consolidator, see
     (`opencode --version`; tested with 1.19.6; 1.2.4 ignores
     `OPENCODE_DB`, so its agents' sessions would be saved to your
     history), with credentials for at least one provider
-    (`opencode auth login`).
+    (`opencode auth login`);
+  - for Google Antigravity: the [`agy` CLI](https://antigravity.google/docs/getting-started)
+    (`agy --version`; tested with 1.5.22, and earlier versions may lack
+    flags agent-council passes), signed in interactively
+    beforehand (e.g. a Google AI subscription, or API key / Vertex AI
+    configured in `agy`).
 
-  agent-council runs the `pi`, `opencode`, `claude`, and `codex` executables found on its
+  agent-council runs the `pi`, `opencode`, `claude`, `codex`, and `agy` executables found on its
   `PATH`, not your shell's aliases or functions of those names. If yours
   add something, such as an environment variable or a directory on
   `PATH`, set it in the environment you run agent-council from (for
@@ -258,7 +266,7 @@ consolidator, see
   ([INSTALL.md](INSTALL.md) has the steps). Windows drives are reachable
   at `/mnt/c/...`, but file access there is much slower than in the Linux
   filesystem (e.g. `~/projects`). Set up pi's provider credentials (and
-  log in to OpenCode, Claude Code, or Codex) inside WSL too; WSL doesn't share them
+  log in to OpenCode, Claude Code, Codex, or Antigravity) inside WSL too; WSL doesn't share them
   with Windows.
 
 ## Installation
@@ -301,7 +309,7 @@ AC_HOME=$(agent-council --gem-dir)
 ## Discovering and configuring models
 
 Each harness has its own way to find the models it can use. pi,
-OpenCode, and Codex list theirs:
+OpenCode, Codex, and Antigravity list theirs:
 
 ```bash
 # pi: the models of the providers you have credentials for
@@ -314,6 +322,9 @@ opencode models --refresh        # refresh its model catalog, then list
 
 # Codex: its model names (slugs), leaving out the ones it marks hidden
 codex debug models | jq -r '.models[] | select(.visibility != "hide") | .slug'
+
+# Antigravity: its model slugs (effort is baked into the slug)
+agy models
 ```
 
 - **pi.** An entry's `provider` and `model` are a listed model's
@@ -340,6 +351,11 @@ codex debug models | jq -r '.models[] | select(.visibility != "hide") | .slug'
   a full model name; Claude Code's [Model
   configuration](https://code.claude.com/docs/en/model-config) page
   lists the aliases.
+- **Antigravity.** `agy models` prints model slugs such as
+  `gemini-4-neon-high` or `claude-sonnet-5-5-high` (reasoning effort is
+  part of the slug). `provider` is label-only, as with Claude Code and
+  Codex (use `google`, or `anthropic`/`openai` for non-Gemini models
+  served through Antigravity).
 
 Edit the config to choose the ensemble. The config is the optional second
 argument; if omitted, `./agent-council.yml` in the current directory is used
@@ -375,7 +391,7 @@ agent, and the consolidator, needs nonblank string `harness`,
 `provider`, and `model` values (quote any value YAML would read as
 something else, such as a number, a date, or `yes`). None has a default;
 a 0.1.0 config needs `harness: pi` added to each entry. `harness` names
-the harness the entry runs under, `pi`, `claude`, `codex`, or `opencode`; an unknown name is
+the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, or `agy`; an unknown name is
 rejected at startup (with `--consolidate`, only the consolidator's,
 since no analysts run). Other keys are ignored. A config error lists
 every bad entry, named as in `'agents' entry #2` or `'consolidator'`,
@@ -383,7 +399,8 @@ with every problem it has.
 
 More samples are in [`examples/configs/`](examples/configs/), which is
 included in the installed gem; `mixed-harness.yml` mixes pi, Claude
-Code, Codex, and OpenCode agents. For scripts and agents,
+Code, Codex, OpenCode, and Antigravity agents, and `antigravity.yml`
+shows an Antigravity-only council. For scripts and agents,
 [`pi-models`](#occasional-utility-pi-models) lists the models in
 machine-readable forms.
 
@@ -502,7 +519,9 @@ agents:
   including its file-editing tool (`apply_patch`) and its subagent
   tools: this Codex version has no way to withhold them. (pi and Claude
   Code agents get only read and shell tools, plus MCP tools, as
-  described here, and OpenCode agents lose their file-editing tools.)
+  described here, OpenCode agents lose their file-editing tools, and
+  Antigravity agents deny `write_file(*)`, `execute_url(*)`, and
+  `download_url(*)`.)
   The subagent tools fail, though, since agent-council runs Codex with
   `--ephemeral` (no session files), which subagents need, so a Codex
   agent works alone.
@@ -515,7 +534,7 @@ agents:
   warning, recorded the same way as Claude Code's refused calls.
 - **Outside a git repository.** Codex normally refuses to run outside one
   it trusts; agent-council passes `--skip-git-repo-check`, so Codex agents
-  run wherever pi, Claude Code, and OpenCode agents do.
+  run wherever pi, Claude Code, OpenCode, and Antigravity agents do.
 - **Warnings.** Errors Codex reports without failing the agent (such as
   missing metadata for a model name) are printed as one warning, and
   failed MCP tool calls (such as those refused for lack of approval) as
@@ -562,7 +581,8 @@ agents:
   can write files regardless, as under every harness.
 - **No session history.** Each agent's session goes to a database in
   its scratch directory (`OPENCODE_DB`), deleted afterward, so it isn't
-  added to your history, as the other harnesses' sessions aren't.
+  added to your history (pi, Claude Code, and Codex save no session
+  either; Antigravity is the exception).
   Snapshots (OpenCode's undo) are turned off, so a run doesn't copy the
   project's files, untracked ones included, into OpenCode's data
   directory. OpenCode still writes its logs there.
@@ -580,6 +600,61 @@ agents:
 - **A `.gitignore` in the project's `.opencode` directory.** If the
   analyzed project has one, OpenCode writes a `.gitignore` there, as an
   interactive session would.
+
+An entry with `harness: agy` runs under
+[Google Antigravity](https://antigravity.google/docs/getting-started)
+(`agy`), using its NDJSON stream-json input/output mode:
+
+```yaml
+agents:
+  - harness: agy
+    provider: google
+    model: gemini-4-neon-high
+  - harness: agy
+    provider: anthropic
+    model: claude-sonnet-5-5-high
+```
+
+- **Provider and model.** `agy` takes only `--model` (a slug from
+  `agy models`); `provider` only labels the agent in tables and
+  filenames.
+- **Authentication, billing, and quotas.** Authentication and billing
+  are left to `agy`: an agent uses whatever account or provider `agy`
+  would at your terminal (a personal Google AI subscription, a Gemini
+  API key when `modelProvider: "gemini"` is set in `settings.json`, or
+  Vertex AI when `AGY_ADC_AUTH=true`). Sign in interactively before
+  running headless councils (under WSL or SSH, inside that environment)
+  so concurrent agents do not stall waiting for OAuth. All concurrent
+  `agy` agents share your subscription's weekly and 5-hour quota windows
+  per model group (`agy usage`), and if `useG1Credits` is enabled, runs
+  past quota can spend purchased AI credits with no dollar figure shown.
+  Like Codex, `agy` reports tokens but no dollar cost, so Antigravity
+  agents are counted as unknown-cost runs.
+- **Context and permissions.** Agents load your `agy` settings, global
+  and workspace rules (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`),
+  hooks (`.agents/hooks.json`), skills (prompt-level skill expansion is
+  disabled by `--disable-slash-commands`), plugins, and MCP servers as an
+  interactive session would (subject to `agy`'s workspace trust rules).
+  Session-only `--settings` merges `permissions.deny` for `write_file(*)`,
+  `execute_url(*)`, and `download_url(*)` (to block file-editing tools,
+  browser actions, and direct URL downloads while keeping allow rules for
+  other actions such as MCP servers). `agent-council` does not pass
+  `--sandbox` or `--mode`, so shell commands stay governed by your `agy`
+  settings (`$TMPDIR` is writable from the shell, while file tools are
+  read-only). Tool calls that require approval in headless mode (such as
+  MCP tools without an allow rule, or commands under an `ask` rule) are
+  soft-denied and surfaced as warnings.
+- **Scaffolding.** `agy` has no system-prompt flag, so the shared
+  read-only scaffolding is prepended to the user message sent on stdin.
+  `--disable-slash-commands` disables slash command and prompt-level
+  skill expansion in print mode.
+- **Sessions persist on disk.** `agy` has no ephemeral flag, so each
+  agent saves a conversation database under
+  `~/.gemini/antigravity-cli/conversations/` (containing the prompt and
+  report). Use `agy conversations clean` to reclaim space.
+- **Subagents.** Subagent tools cannot be disabled via CLI flags; as
+  with OpenCode, a subagent's token usage may not appear in its parent's
+  usage totals.
 
 ## Running
 
@@ -783,7 +858,7 @@ Ctrl-C (or SIGTERM, SIGHUP, or SIGQUIT) stops the run, keeping reports
 already written:
 
 - Running agents, the consolidator included, get SIGTERM (pi, Claude
-  Code, and Codex then also stop the commands they started; OpenCode
+  Code, Codex, and Antigravity then also stop the commands they started; OpenCode
   doesn't, and didn't exit within the 5 seconds in a check with 1.19.6)
   and a shared 5 seconds to exit before
   they are killed. A killed agent can't stop the commands it started, so
@@ -966,7 +1041,7 @@ agent-council-reports/
   `<agent-number>`, and, if the report was split, ends in `_findings` or `_meta` before `.md`); `<hh-mm-ss>` includes the run dir's suffix, if any,
   and `<provider>` and `<model>` are sanitized like the query slug below,
   but keep their case. `<harness>` is the agent's (or consolidator's)
-  `harness` config value, `pi`, `claude`, `codex`, or `opencode` (see
+  `harness` config value, `pi`, `claude`, `codex`, `opencode`, or `agy` (see
   [Choosing a harness](#choosing-a-harness)).
   `<agent-number>` is the agent's 1-based position in the config's
   `agents` list (`01`, `02`, ...), so every report has a unique name even
@@ -1029,12 +1104,12 @@ agent-council-reports/
   US dollars when the harness could price the usage (pi uses its own price
   table, so models missing from it have no cost; OpenCode uses its own
   model catalog; Claude Code prices usage
-  at Anthropic's API list prices; Codex prices nothing, so a Codex
-  agent has no cost), recorded as the harness reports it,
+  at Anthropic's API list prices; Codex and Antigravity price nothing,
+  so Codex and Antigravity agents have no cost), recorded as the harness reports it,
   only rounded to six decimal places. It is an estimate, not what you're
   billed; see [How far to trust the cost](#how-far-to-trust-the-cost).
-  `usage` is `null` when the provider reports no usage. An OpenCode
-  agent's `usage` leaves out its subagents' (see
+  `usage` is `null` when the provider reports no usage. OpenCode and
+  Antigravity agents' `usage` can leave out their subagents' (see
   [Choosing a harness](#choosing-a-harness)).
 
   `--consolidate` relies on the analysts' `prompt_file`, `config_file`,
@@ -1065,8 +1140,8 @@ agent-council-reports/
   name, and a warning says why.
 - The copied prompt, config, and report-format addendum keep an analyst's
   inputs recoverable after the fact. The harness and
-  agent-council versions, the scaffolding text appended to the harness's
-  system prompt, and the
+  agent-council versions, the scaffolding text (appended to the harness's
+  system prompt, or prepended to the user message for Antigravity), and the
   consolidation template are not recorded.
 - The prompt and config copies keep their own file names (e.g.
   `single.yml`), so the prompt, the config, and `analyst_format.md` must
@@ -1145,10 +1220,11 @@ either direction, because:
 - subscription plans are priced notionally at API list rates while
   consuming opaque plan quotas;
 - bundled price tables go stale and miss tiered/cache/host pricing, while
-  Codex reports no prices at all (leaving only the priced agents in the
-  partial cost summary and `run.json`'s `known_cost`);
-- interrupted agents record no usage (and Claude Code and Codex agents
-  killed individually report none at all); and
+  Codex and Antigravity report no prices at all (leaving only the priced
+  agents in the partial cost summary and `run.json`'s `known_cost`);
+- interrupted agents usually record no usage (Claude Code and Codex agents
+  killed individually report none, while Antigravity reports usage on
+  graceful SIGTERM); and
 - tokenizers, reasoning-token accounting, cumulative multi-turn input,
   and per-harness prompt/tool overhead make cross-provider and
   cross-harness comparisons only rough (and `Reviews complete` excludes
@@ -1161,11 +1237,13 @@ page.
 
 ## How it works (and what the agents are told)
 
-- Every analyst agent receives the **same bytes**: the prompt file's
-  contents (with one trailing newline removed), a blank line, and the
-  report-format addendum
+- Every analyst agent receives the **same substantive prompt**: the
+  prompt file's contents (with one trailing newline removed), a blank
+  line, and the report-format addendum
   (`lib/agent_council/templates/analyst_format.md`, copied into each run
-  dir), piped to the agent's harness on stdin as the prompt. No roles, no per-model customization. The addendum asks for a
+  dir), piped to the agent's harness on stdin (verbatim for pi, Claude
+  Code, Codex, and OpenCode; wrapped as an NDJSON user message with the
+  shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
   Markdown report with `##` section headings, which can conflict with a
   prompt that asks for some other output form (the smoke-test prompt's
   "Reply with just the number, then one sentence explaining how you got
@@ -1265,11 +1343,24 @@ page.
     a model request cut off or failed (by the token limit, a content
     filter, or an error) if it was the last one or the report's.
     [`DESIGN.md`](DESIGN.md) §13 has the details.
+- Under Antigravity, each agent runs as
+  `agy --input-format stream-json --output-format stream-json --disable-slash-commands --model M --settings '{"permissions":{"deny":["write_file(*)","execute_url(*)","download_url(*)"]}}'`,
+  with the shared scaffolding prepended to the prompt inside one NDJSON
+  `user` message on stdin (`AntigravityHarness.stdin_data`).
+  - `--disable-slash-commands` keeps prompts starting with `/` literal.
+  - `--settings` merges the deny rules over your `settings.json` for the
+    session without saving them; MCP servers and shell commands stay
+    governed by your `agy` settings and terminal sandbox.
+  - Conversations persist under `~/.gemini/antigravity-cli/conversations/`
+    (`agy` has no ephemeral flag; clean up with `agy conversations clean`).
+  - The final response, usage (without cost), and soft-denied tool call
+    warnings (`denied_actions`) are read from the terminal `result` event.
+    [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and
   privacy](#safety-and-privacy)). A fixed scaffolding text appended to
-  the system prompt (identical for all agents, the consolidator
-  included) tells agents not to modify project files, git state,
+  the system prompt (or prepended to the user message for Antigravity;
+  identical for all agents, the consolidator included) tells agents not to modify project files, git state,
   software, or configuration, or start persistent services (they get a
   scratch directory for temporary files); not to act outside the machine
   (post, comment, or change remote data, MCP tools included); and,
@@ -1304,11 +1395,14 @@ Code's settings enable it, and the analyzed repository's settings can
 enable or disable it; see
 [Claude Code's sandbox](#claude-codes-sandbox); Codex's, whatever your
 Codex config's `sandbox_mode` sets, restricts Codex agents; see
-[Codex's sandbox](#codexs-sandbox)).
+[Codex's sandbox](#codexs-sandbox); Antigravity's terminal sandbox
+restricts Antigravity shell commands as configured by your `agy`
+settings — `agent-council` passes neither `--sandbox` nor `--mode`).
 Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a
-  shell tool (pi's and OpenCode's `bash`, Claude Code's `Bash`, or Codex's), running as you, in
+  shell tool (pi's and OpenCode's `bash`, Claude Code's `Bash`, Codex's,
+  or Antigravity's `run_command`), running as you, in
   the directory you run from, with your environment (including any API
   keys in it; agent-council only sets `TMPDIR`, to the agent's scratch
   directory, and, by harness, `CLAUDE_CODE_TMPDIR` (the same directory)
@@ -1316,37 +1410,43 @@ Before running it, know that:
   permissions, and
   your network access (for Claude Code agents, unless its sandbox
   restricts writes and network access; for Codex agents, unless your
-  Codex config allows it, its sandbox blocks network access). Of pi's built-in tools, only
+  Codex config allows it, its sandbox blocks network access; for
+  Antigravity agents, unless your `agy` settings enable its terminal
+  sandbox). Of pi's built-in tools, only
   `edit` and `write` (and the Windows-only `powershell`) are withheld;
   of OpenCode's, the file-editing ones, unless your config or the
   project's allows them;
   of Claude Code's, all but `Read`, `Grep`, `Glob`, and `Bash`; of
+  Antigravity's, `write_file(*)`, `execute_url(*)`, and `download_url(*)`
+  are denied via `--settings`; of
   Codex's, none, so Codex agents also have its file-editing tool, and
   only Codex's sandbox limits what they can write. The
-  read-only rules described above are instructions in the system prompt,
-  which a model can ignore or misapply.
+  read-only rules described above are instructions (in the system prompt,
+  or in the user message for Antigravity), which a model can ignore or misapply.
 - **Agents get your MCP servers.** Every harness loads the MCP servers
   it would load for you interactively, so agents can use their tools:
   the ones you've configured, the analyzed project's (for pi and Codex,
   if you trust the project; for Claude Code, those you've approved; for
-  OpenCode, those its `opencode.json` names, without asking),
-  those your pi extensions or your OpenCode, Claude Code, and Codex plugins
+  OpenCode, those its `opencode.json` names, without asking; for
+  Antigravity, those `.agents/mcp_config.json` names),
+  those your pi extensions or your OpenCode, Claude Code, Codex, and
+  Antigravity plugins
   provide, and Codex's bundled apps connectors (GitHub and others). A
   server that writes (posting to chat, commenting on an issue, changing a ticket or a database) is as
   available to a pi agent as it is to you, and only the read-only
   instructions keep the agent from using it. In a council, that would
   happen once per agent: five agents, five comments. Each agent also
   starts every server it loads, so a server that does something merely
-  by starting does it once per agent. Claude Code and Codex agents run
-  an MCP tool only if your settings or config (or, for Claude Code, the
-  analyzed project's settings) already allow it, since
+  by starting does it once per agent. Claude Code, Codex, and Antigravity
+  agents run an MCP tool only if your settings or config (or, for Claude
+  Code, the analyzed project's settings) already allow it, since
   they can't ask (see [Choosing a harness](#choosing-a-harness)); pi
   agents can call any MCP tool pi gives them, and OpenCode agents any
   that their permissions don't set to `ask` or `deny`. The read-only instructions
   tell agents not to act outside the machine (post, comment, or change
   records), but they are only instructions. Before a run, remove or
-  disable servers you don't want agents to have (in pi, OpenCode, Claude Code, or
-  Codex's own config, the analyzed project's, or the extension or
+  disable servers you don't want agents to have (in pi, OpenCode, Claude Code,
+  Codex, or Antigravity's own config, the analyzed project's, or the extension or
   plugin that provides them; Codex's apps connectors are its `apps`
   feature), or run in an environment without them.
 - **pi agents can call other models.** `codemode`, which every pi agent
@@ -1357,12 +1457,14 @@ Before running it, know that:
   (its usage is counted in the agent's). The read-only instructions
   don't limit it.
 - **Your pi extensions, your OpenCode plugins, your Claude Code hooks
-  and plugins, and your Codex skills, plugins, and trusted hooks, load.**
+  and plugins, your Codex skills, plugins, and trusted hooks, and your
+  Antigravity hooks, skills, and plugins load.**
   Extensions you've installed load for every pi agent, as you, and
   OpenCode plugins, yours and the project's, for every OpenCode agent.
   Your Claude Code hooks and plugins run for every Claude Code agent, as
   you, and so do hooks the analyzed repository's `.claude` settings
-  define (see the next item). Agents also get Claude Code's auto memory
+  define (see the next item). Antigravity hooks (`.agents/hooks.json`),
+  skills, and plugins likewise load for every Antigravity agent. Agents also get Claude Code's auto memory
   for the project, so your memory notes go to their provider, and an
   agent may add or change a memory file (with `Bash`), as an
   interactive session may. `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the
@@ -1373,6 +1475,8 @@ Before running it, know that:
   the project is trusted, its `.pi` resources; Codex its `AGENTS.md`
   files and, if you trust the project, its `.codex` config; OpenCode its
   `AGENTS.md` files and `opencode.json`, with no trust step (checked);
+  Antigravity its `AGENTS.md`, `GEMINI.md`, `.agents/rules/`, and
+  `.agents/hooks.json` (subject to `agy`'s workspace trust rules);
   Claude Code its
   `CLAUDE.md` files and `.claude` settings, which apply without the
   trust prompt an interactive session would show first (their hooks,
@@ -1391,7 +1495,9 @@ Before running it, know that:
   (for a Claude Code agent, wherever your `claude` sends it: Anthropic,
   unless it is set up for another; for a Codex agent, wherever your
   `codex` sends it: OpenAI, unless its config names another provider;
-  for an OpenCode agent, to its entry's provider). The
+  for an OpenCode agent, to its entry's provider; for an Antigravity
+  agent, wherever your `agy` sends it: Google AI, Gemini API, or Vertex
+  AI). The
   consolidator's provider receives the prompt and all reports, plus
   anything the consolidator itself reads or runs. Check those providers'
   data policies before analyzing private code.

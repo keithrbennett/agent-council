@@ -1,7 +1,7 @@
 # Cautions and Disclaimers
 
 `agent-council` is a thin process orchestrator. It invokes third-party AI
-coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, and any
+coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, and any
 harness added in the future) concurrently in your working directory,
 running as your user account, and collects their final text responses.
 
@@ -40,8 +40,9 @@ untrusted repositories, or pay-per-token accounts.
   without `agent-council` detecting it. Consult each harness's own
   documentation and test upgrades in a safe environment.
 - **Read-only rules are advisory, not enforced.** The scaffolding
-  appended to each agent's system prompt tells agents not to modify
-  files, git state, configuration, or remote services. Those are
+  appended to each agent's system prompt (or prepended to the user
+  message for Antigravity, which has no system-prompt flag) tells agents
+  not to modify files, git state, configuration, or remote services. Those are
   instructions to an LLM, which a model can ignore, misinterpret, or be
   prompt-injected into violating. Every harness retains a shell tool
   running as you; some harnesses also retain built-in file-editing tools
@@ -52,7 +53,8 @@ untrusted repositories, or pay-per-token accounts.
   the harness, project settings, hooks, plugins, or MCP server
   definitions — in some cases without any interactive trust prompt (such
   as Claude Code's `.claude` hooks under `-p` and OpenCode's
-  `opencode.json`). Files in the repository can also prompt-inject agents
+  `opencode.json`, or subject to workspace trust such as Antigravity's
+  `.agents/hooks.json`). Files in the repository can also prompt-inject agents
   into executing commands or calling tools. Prompts that permit tests,
   linters, or builds execute the repository's own code directly.
 - **MCP servers, extensions, plugins, hooks, and auto memory.** Every
@@ -112,8 +114,9 @@ credentials or data you are unwilling to expose.
 - **Live working directory and harness files.** Agents run concurrently
   in your actual working directory, not an isolated copy. Even if agents
   follow the read-only instructions, harnesses themselves may write files
-  outside `$TMPDIR` — such as harness logs, Claude Code auto memory, or
-  `.opencode/.gitignore`.
+  outside `$TMPDIR` — such as harness logs, Claude Code auto memory,
+  `.opencode/.gitignore`, or Antigravity's persisted conversation
+  databases under `~/.gemini/antigravity-cli/conversations/`.
 - **Imperfect cleanup on interruption.** Sending a second Ctrl-C,
   killing `agent-council` with `SIGKILL`, or stopping a harness that does
   not terminate its own child processes on `SIGTERM` (observed with
@@ -184,7 +187,9 @@ of magnitude or more — for all of the reasons below.
     emitted. Under Claude Code (which reports totals only in its final
     `result` event) and Codex (which reports totals only in
     `turn.completed`), a killed agent — or a Codex agent whose turn
-    failed — records **no usage at all**.
+    failed — records **no usage at all** (Antigravity emits a terminal
+    `result` with usage on graceful `SIGTERM`, but reports none if
+    killed with `SIGKILL`).
   - Harnesses retry transient provider errors (429s, 5xxs, dropped
     streams). Whether failed or retried attempts appear in the final
     usage depends on the harness and provider.
@@ -192,14 +197,16 @@ of magnitude or more — for all of the reasons below.
 ### Pricing and billing mismatches
 
 - **Subscriptions and flat-rate plans.** On a subscription or plan (a
-  Claude Code login, a Codex ChatGPT login, or a plan-based provider such
+  Claude Code login, a Codex ChatGPT login, a Google AI Antigravity
+  subscription, or a plan-based provider such
   as `opencode-go`), dollar figures are notional estimates calculated at
   pay-per-token API list prices. Your extra cash charge for a run may be
   `$0`, while the run burns opaque plan limits or rate-limit windows that
   dollar estimates do not measure.
 - **Stale, incomplete, or mismatched price tables.** `pi` and OpenCode
   price usage from their own bundled model catalogs, Claude Code prices
-  at Anthropic's API list prices, and Codex reports no price at all.
+  at Anthropic's API list prices, and Codex and Antigravity report no
+  price at all.
   Bundled price tables go stale whenever providers adjust rates, and they
   commonly miss:
   - **Long-context tiered pricing** (surcharges once a request exceeds a
