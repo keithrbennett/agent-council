@@ -34,13 +34,13 @@ dispatching a new run also needs Actions write access.
 
 ### 1. Bump version and finalize release notes
 
-Run:
+Set the release version once (for example, `0.4.0` or `0.5.0.pre.1`); the commands below reuse it:
 
 ```bash
-bundle exec rake "release:bump[VERSION]"
+VERSION=0.4.0
+bundle exec rake "release:bump[$VERSION]"
 ```
 
-Replacing `VERSION` with the release version (for example, `0.4.0` or `0.5.0.pre.1`).
 The task:
 
 - validates that the version is well-formed, at least the current `VERSION`, and newer than the latest dated entry in `RELEASE_NOTES.md`, then updates `lib/agent_council/version.rb`
@@ -53,19 +53,9 @@ The task:
 Review the diff and check that `RELEASE_NOTES.md`, `README.md`, and other docs are
 accurate and up to date.
 
-### 2. Local verification
+### 2. Commit, push, and run pre-release checks
 
-- [ ] **Tests**: `bundle exec rspec` passes
-- [ ] **Linting**: `bundle exec rubocop` passes
 - [ ] **Working tree**: Review `git status` for stray or untracked files
-
-### 3. Commit, push, and run pre-release checks
-
-Set the release version once; the commands below reuse it:
-
-```bash
-VERSION=0.4.0   # the version you passed to release:bump
-```
 
 - [ ] **Commit and push**:
 
@@ -98,7 +88,7 @@ and `pi-models` executables as well as packaged docs, examples, and prompt templ
 path explicitly if needed:
 `bundle exec rake "release:smoke_test[path/to/agent-council-$VERSION.gem]"`.
 
-### 4. Tag and push
+### 3. Tag and push
 
 If you resumed in a new shell, set `VERSION=...` again first (or copy the exact commands
 printed by `bin/pre-release-check`). Tag the exact commit SHA printed by `bin/pre-release-check`:
@@ -108,7 +98,7 @@ git tag -a "v$VERSION" -m "Version $VERSION" <build-commit-sha>
 git push origin main --follow-tags
 ```
 
-### 5. Publish gem
+### 4. Publish gem
 
 Do not rebuild the gem after tagging. Optionally confirm the SHA256 matches what
 `bin/pre-release-check` printed:
@@ -120,15 +110,21 @@ gem push "agent-council-$VERSION.gem"
 
 Verify the new version appears on https://rubygems.org/gems/agent-council.
 
-### 6. GitHub release
+### 5. GitHub release
 
 Create a GitHub release at https://github.com/keithrbennett/agent-council/releases/new:
 
 - Select the `v$VERSION` tag
 - Title: `Version $VERSION`
-- Description: Copy the version's section from `RELEASE_NOTES.md`
+- Description: Copy the body of the version's section from `RELEASE_NOTES.md`
+  (omitting the `## <version> (<date>)` heading, since the title already has the
+  version). Before pasting, join each item's hard-wrapped lines into a single
+  line — GitHub renders newlines in release descriptions as line breaks — while
+  keeping each list item and nested item on its own line (preserving nested
+  indentation) and leaving code blocks and tables unchanged. Only rewrap the
+  pasted text, not `RELEASE_NOTES.md` itself.
 
-### 7. Start the next cycle
+### 6. Start the next cycle
 
 When you begin work toward the next version (for example, `0.5.0`):
 
