@@ -1,0 +1,15 @@
+# Sample OhMyPi ensemble: runs under your own `omp` setup (using whatever
+# provider logins or API keys `omp` has — see "Choosing a harness" in the
+# README). Run `omp models` to list available provider and model names.
+agents:
+  - harness: omp
+    provider: openai-codex
+    model: gpt-5.6-luna
+  - harness: omp
+    provider: anthropic
+    model: claude-sonnet-5-5
+
+consolidator:
+  harness: omp
+  provider: openai-codex
+  model: gpt-5.6-luna

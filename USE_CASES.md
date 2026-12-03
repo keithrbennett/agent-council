@@ -110,7 +110,7 @@ saved.
 - Comparing providers serving the same model, on latency, price, and
   reliability.
 - Comparing harnesses running the same model (say, pi and Claude Code,
-  pi and Codex, pi and OpenCode, or pi and Antigravity), on
+  pi and Codex, pi and OpenCode, pi and Antigravity, or pi and OhMyPi), on
   speed, cost, and what they find.
 - Finding out which listed models your plan actually covers.
 

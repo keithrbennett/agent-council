@@ -1,7 +1,7 @@
 # Cautions and Disclaimers
 
 `agent-council` is a thin process orchestrator. It invokes third-party AI
-coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, and any
+coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, and any
 harness added in the future) concurrently in your working directory,
 running as your user account, and collects their final text responses.
 
@@ -52,8 +52,10 @@ untrusted repositories, or pay-per-token accounts.
   load project context files (`AGENTS.md`, `CLAUDE.md`) and, depending on
   the harness, project settings, hooks, plugins, or MCP server
   definitions — in some cases without any interactive trust prompt (such
-  as Claude Code's `.claude` hooks under `-p` and OpenCode's
-  `opencode.json`, or subject to workspace trust such as Antigravity's
+  as Claude Code's `.claude` hooks under `-p`, OpenCode's
+  `opencode.json`, and OhMyPi's `.omp`/`.claude` settings, hooks,
+  extensions, and MCP configs (which can override approval rules), or
+  subject to workspace trust such as Antigravity's
   `.agents/hooks.json`). Files in the repository can also prompt-inject agents
   into executing commands or calling tools. Prompts that permit tests,
   linters, or builds execute the repository's own code directly.
@@ -164,8 +166,8 @@ of magnitude or more — for all of the reasons below.
   usage can easily hide the majority of a run's actual tokens and cost.
 - **Hidden and auxiliary harness LLM calls.** Harnesses often make
   background model calls outside the main turn stream: context compaction
-  and summarization, session title generation (disabled for OpenCode, not
-  necessarily elsewhere), memory extraction, tool routing or
+  and summarization, session title generation (disabled for OpenCode and
+  OhMyPi, not necessarily elsewhere), memory extraction, tool routing or
   classification, and web-search synthesis. Depending on the harness,
   these calls may never appear in reported usage.
 - **Tool- and MCP-side spend and non-token surcharges.** An MCP server
@@ -203,8 +205,8 @@ of magnitude or more — for all of the reasons below.
   pay-per-token API list prices. Your extra cash charge for a run may be
   `$0`, while the run burns opaque plan limits or rate-limit windows that
   dollar estimates do not measure.
-- **Stale, incomplete, or mismatched price tables.** `pi` and OpenCode
-  price usage from their own bundled model catalogs, Claude Code prices
+- **Stale, incomplete, or mismatched price tables.** `pi`, OpenCode, and
+  OhMyPi price usage from their own bundled model catalogs, Claude Code prices
   at Anthropic's API list prices, and Codex and Antigravity report no
   price at all.
   Bundled price tables go stale whenever providers adjust rates, and they

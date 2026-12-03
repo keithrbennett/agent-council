@@ -46,8 +46,8 @@ module AgentCouncil
 
       # Variables for the agent's process, beside TMPDIR:
       # - OPENCODE_DB, a database in the scratch dir, so the session is
-      #   deleted with it when the agent finishes (pi, Claude Code, and Codex
-      #   save none either), and concurrent agents don't share one database.
+      #   deleted with it when the agent finishes (pi, OhMyPi, Claude Code,
+      #   and Codex save none either), and concurrent agents don't share one database.
       # - OPENCODE_CONFIG_CONTENT, which OpenCode merges over the user's and
       #   the project's config (replacing a user's own value):
       #   - the scaffolding, as an instructions file;

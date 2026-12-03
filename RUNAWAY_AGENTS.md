@@ -135,7 +135,7 @@ working, only slowly. A coding assistant can help tell which.
 
 `agent-council-ps` tells you which process to look at. A coding
 assistant that can run shell commands, such as Claude Code, Codex,
-OpenCode, Antigravity, or pi, can look further: paste that output and ask. For
+OpenCode, Antigravity, OhMyPi, or pi, can look further: paste that output and ask. For
 example, one OpenCode agent reviewing a commit was still running after
 37 minutes, long after the others had finished:
 
@@ -190,7 +190,7 @@ agent finishes. An assistant can find the database's path in the agent
 process's environment, as `OPENCODE_DB`. (OpenCode 1.2.4 ignored
 `OPENCODE_DB`, saving sessions to your history instead.) Antigravity
 agents always save conversations under
-`~/.gemini/antigravity-cli/conversations/`. pi, Claude
+`~/.gemini/antigravity-cli/conversations/`. pi, OhMyPi, Claude
 Code, and Codex agents save no session, so for them an assistant can
 see the process and the commands it runs, but not the conversation.
 
@@ -224,7 +224,7 @@ still runs on the other agents' reports. Its usage is what its output
 had reported by then, which may be little or nothing.
 
 - **The commands it started.** pi, Claude Code, Codex, and Antigravity
-  stop them on SIGTERM. OpenCode doesn't, and may not exit at all (it didn't within
+  stop them on SIGTERM (OhMyPi's behavior is not yet observed). OpenCode doesn't, and may not exit at all (it didn't within
   5 seconds in a check with 1.19.6); `kill -KILL -48212` then stops it,
   but not its commands, which run in process groups of their own and
   are left running.

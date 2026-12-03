@@ -15,6 +15,7 @@
 #                                              OpenCode-specific behavior (OpenCodeHarness)
 #   lib/agent_council/harnesses/antigravity_harness.rb
 #                                              Antigravity-specific behavior (AntigravityHarness)
+#   lib/agent_council/harnesses/omp_harness.rb OhMyPi-specific behavior (OmpHarness)
 #
 # Usage, options, and AGENT_COUNCIL_OPTS: agent-council -h, and the README.
 

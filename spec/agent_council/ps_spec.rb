@@ -272,6 +272,12 @@ RSpec.describe AgentCouncil::Ps do
     expect(described_class.model_label(agent)).to eq('gemini-4-neon-high')
   end
 
+  it 'identifies an omp agent and splits its provider/model' do
+    agent = entry('omp -p --mode json --no-session --model openrouter/anthropic/claude-x')
+    expect(described_class.harness_name(agent)).to eq('omp')
+    expect(described_class.model_label(agent)).to eq('openrouter / anthropic/claude-x')
+  end
+
   it 'reads --provider and --model from a command line that names no harness' do
     expect(described_class.model_label(entry('node cli.js -p --model m'))).to eq('m')
   end

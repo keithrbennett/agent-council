@@ -1,10 +1,10 @@
-# Sample mixed-harness ensemble: Claude Code, Codex, OpenCode, and Antigravity
-# analysts alongside pi analysts, with a Claude Code consolidator. Claude Code,
-# Codex, and Antigravity entries run under your own `claude`, `codex`, and `agy`
-# setups and bill however they do (see "Choosing a harness" in the README); pi
-# and OpenCode entries need credentials for their providers. Replace any
-# provider or model you don't have; "Discovering and configuring models" in the
-# README says how to find each harness's models.
+# Sample mixed-harness ensemble: Claude Code, Codex, OpenCode, Antigravity,
+# and OhMyPi analysts alongside pi analysts, with a Claude Code consolidator.
+# Claude Code, Codex, and Antigravity entries run under your own `claude`,
+# `codex`, and `agy` setups and bill however they do (see "Choosing a harness"
+# in the README); pi, OpenCode, and OhMyPi entries need credentials for their
+# providers. Replace any provider or model you don't have; "Discovering and
+# configuring models" in the README says how to find each harness's models.
 agents:
   - harness: claude
     provider: anthropic
@@ -15,6 +15,9 @@ agents:
   - harness: agy
     provider: google
     model: gemini-4-neon-high
+  - harness: omp
+    provider: openai-codex
+    model: gpt-5.6-luna
   - harness: pi
     provider: deepseek
     model: deepseek-flash

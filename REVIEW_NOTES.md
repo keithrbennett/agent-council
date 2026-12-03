@@ -31,8 +31,9 @@ own permission rules, and neither is tested.
 
 ## Accepted risk: Codex agents keep Codex's whole toolset
 
-pi and Claude Code agents get an allowlist of built-in read and shell
-tools (plus MCP tools: for pi, the tools that reach them; for Claude
+pi, OhMyPi, and Claude Code agents get an allowlist of built-in read and shell
+tools (plus MCP tools: for pi, the tools that reach them; for OhMyPi, MCP
+servers stay available according to user MCP and approval config; for Claude
 Code, those permission rules allow), OpenCode agents have their
 file-editing tools withheld by a denied edit permission, and Antigravity
 agents deny `write_file(*)`, `execute_url(*)`, and `download_url(*)` via
@@ -63,7 +64,8 @@ agent can reach a server that writes (posts, comments, changes tickets
 or records), Codex's apps connectors (GitHub and others) included:
 agent-council no longer passes `--disable apps`. For pi agents only the scaffolding's rule against acting
 outside the machine holds them back, and likewise for OpenCode agents,
-whose MCP tools need no permission by default; Claude Code, Codex, and
+whose MCP tools need no permission by default, and OhMyPi agents under
+`omp`'s default `tools.approvalMode: yolo`; Claude Code, Codex, and
 Antigravity agents run an MCP tool only if the user's settings or config
 (or, for Claude Code, the analyzed project's settings) already allow it.
 Withholding MCP made agents worse at the user's own work and, for
@@ -121,6 +123,33 @@ step, as Claude Code's project settings do. The README states this.
   rules (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`), hooks
   (`.agents/hooks.json`), skills, and plugins load subject to `agy`'s
   workspace trust rules.
+
+## Accepted risk: OhMyPi (`omp`) tool surface, approval mode, and project context
+
+- **`--tools` restricts requested built-in tools only.** Passing
+  `--tools read,grep,glob,bash` withholds all other `omp` built-ins
+  unless auto-added by enabled `omp` settings (such as write-capable
+  memory or `autolearn` skill tools, `astGrep`, or experimental context
+  management — all off by default), while leaving extension, custom, and
+  MCP tools to `omp` config. `--no-tools` is deliberately not used
+  because it would also drop MCP. (`--no-lsp`, `--no-pty`, and
+  `--no-title` are passed separately for parallel stability and
+  non-interactive execution.)
+- **Approval mode and shell permissions follow `omp`'s effective config.**
+  `OmpHarness` passes neither `--approval-mode` nor `--auto-approve`.
+  Under `omp`'s default `tools.approvalMode: yolo`, `bash` and MCP calls
+  run without prompting; calls that require approval (under stricter
+  modes such as `always-ask`, per-tool `tools.approval` or
+  `bash.patterns` `prompt` rules, `tools.restrictedFolders`, or provider
+  safety checks) fail closed in `-p` mode and `OmpHarness.warnings`
+  reports the refusals (explicit `deny` rules are ordinary tool errors).
+- **Project context and `APPEND_SYSTEM.md`.** Project rules, settings
+  (`.omp/config.yml`, `.omp/settings.json`, `.claude/settings.json` —
+  which merge over `~/.omp/agent/config.yml` and can override approval
+  rules), skills, extensions, hooks, and MCP servers load with no trust
+  prompt, as `omp` would load them at the user's terminal. Passing
+  `--append-system-prompt` for the shared scaffolding replaces any
+  discovered user/project `APPEND_SYSTEM.md` file.
 
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 

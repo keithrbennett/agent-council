@@ -16,7 +16,9 @@ billed however your `claude` login is; or
 however your `codex` login is; or
 [Google Antigravity](https://antigravity.google/docs/getting-started)
 (`agy`), billed however your `agy` login is (Google AI subscription,
-Gemini API key, or Vertex AI). The agents can use any mix of
+Gemini API key, or Vertex AI); or
+[OhMyPi](https://github.com/can1357/oh-my-pi) (`omp`), likewise for any
+provider's models. The agents can use any mix of
 harnesses, providers, and models, including the same model more than
 once, or under each harness.
 
@@ -153,7 +155,7 @@ in detail.
    [`pi` CLI](https://github.com/earendil-works/pi) (`pi --version`). See
    [Prerequisites](#prerequisites), or [INSTALL.md](INSTALL.md) if you
    need to install Ruby too. These steps run every agent under pi; to
-   run agents under OpenCode, Claude Code, Codex, or Antigravity as well, or instead (then
+   run agents under OpenCode, Claude Code, Codex, Antigravity, or OhMyPi as well, or instead (then
    without pi), see [Choosing a harness](#choosing-a-harness).
 2. **Set up credentials for at least one provider in pi** (see
    [pi's documentation][pi-docs]), then list the models available to pi
@@ -252,9 +254,13 @@ consolidator, see
     (`agy --version`; tested with 1.5.22, and earlier versions may lack
     flags agent-council passes), signed in interactively
     beforehand (e.g. a Google AI subscription, or API key / Vertex AI
-    configured in `agy`).
+    configured in `agy`);
+  - for OhMyPi: the [`omp` CLI](https://github.com/can1357/oh-my-pi)
+    (`omp --version`; tested with 19.1.1, and earlier versions may lack
+    flags agent-council passes), with credentials for at least one
+    provider (`omp login` or provider API key environment variables).
 
-  agent-council runs the `pi`, `opencode`, `claude`, `codex`, and `agy` executables found on its
+  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, and `omp` executables found on its
   `PATH`, not your shell's aliases or functions of those names. If yours
   add something, such as an environment variable or a directory on
   `PATH`, set it in the environment you run agent-council from (for
@@ -266,7 +272,7 @@ consolidator, see
   ([INSTALL.md](INSTALL.md) has the steps). Windows drives are reachable
   at `/mnt/c/...`, but file access there is much slower than in the Linux
   filesystem (e.g. `~/projects`). Set up pi's provider credentials (and
-  log in to OpenCode, Claude Code, Codex, or Antigravity) inside WSL too; WSL doesn't share them
+  log in to OpenCode, Claude Code, Codex, Antigravity, or OhMyPi) inside WSL too; WSL doesn't share them
   with Windows.
 
 ## Installation
@@ -309,7 +315,7 @@ AC_HOME=$(agent-council --gem-dir)
 ## Discovering and configuring models
 
 Each harness has its own way to find the models it can use. pi,
-OpenCode, Codex, and Antigravity list theirs:
+OpenCode, Codex, Antigravity, and OhMyPi list theirs:
 
 ```bash
 # pi: the models of the providers you have credentials for
@@ -325,6 +331,10 @@ codex debug models | jq -r '.models[] | select(.visibility != "hide") | .slug'
 
 # Antigravity: its model slugs (effort is baked into the slug)
 agy models
+
+# OhMyPi: its models, grouped by provider
+omp models
+omp models openai-codex          # only one provider's
 ```
 
 - **pi.** An entry's `provider` and `model` are a listed model's
@@ -356,6 +366,9 @@ agy models
   part of the slug). `provider` is label-only, as with Claude Code and
   Codex (use `google`, or `anthropic`/`openai` for non-Gemini models
   served through Antigravity).
+- **OhMyPi.** `omp models` lists models grouped under their provider
+  name (e.g. `openai-codex` and `gpt-5.6-luna`). An entry's `provider`
+  and `model` are joined as `provider/model` for `omp --model`.
 
 Edit the config to choose the ensemble. The config is the optional second
 argument; if omitted, `./agent-council.yml` in the current directory is used
@@ -391,7 +404,7 @@ agent, and the consolidator, needs nonblank string `harness`,
 `provider`, and `model` values (quote any value YAML would read as
 something else, such as a number, a date, or `yes`). None has a default;
 a 0.1.0 config needs `harness: pi` added to each entry. `harness` names
-the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, or `agy`; an unknown name is
+the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, or `omp`; an unknown name is
 rejected at startup (with `--consolidate`, only the consolidator's,
 since no analysts run). Other keys are ignored. A config error lists
 every bad entry, named as in `'agents' entry #2` or `'consolidator'`,
@@ -399,8 +412,9 @@ with every problem it has.
 
 More samples are in [`examples/configs/`](examples/configs/), which is
 included in the installed gem; `mixed-harness.yml` mixes pi, Claude
-Code, Codex, OpenCode, and Antigravity agents, and `antigravity.yml`
-shows an Antigravity-only council. For scripts and agents,
+Code, Codex, OpenCode, Antigravity, and OhMyPi agents, `antigravity.yml`
+shows an Antigravity-only council, and `omp.yml` shows an OhMyPi-only
+council. For scripts and agents,
 [`pi-models`](#occasional-utility-pi-models) lists the models in
 machine-readable forms.
 
@@ -517,8 +531,8 @@ agents:
   given as `developer_instructions`, which replaces any your config sets.
 - **Tools.** Codex agents keep Codex's whole built-in toolset,
   including its file-editing tool (`apply_patch`) and its subagent
-  tools: this Codex version has no way to withhold them. (pi and Claude
-  Code agents get only read and shell tools, plus MCP tools, as
+  tools: this Codex version has no way to withhold them. (pi, OhMyPi, and Claude
+  Code agents get read and shell built-ins, plus MCP tools, as
   described here, OpenCode agents lose their file-editing tools, and
   Antigravity agents deny `write_file(*)`, `execute_url(*)`, and
   `download_url(*)`.)
@@ -534,7 +548,7 @@ agents:
   warning, recorded the same way as Claude Code's refused calls.
 - **Outside a git repository.** Codex normally refuses to run outside one
   it trusts; agent-council passes `--skip-git-repo-check`, so Codex agents
-  run wherever pi, Claude Code, OpenCode, and Antigravity agents do.
+  run wherever pi, Claude Code, OpenCode, Antigravity, and OhMyPi agents do.
 - **Warnings.** Errors Codex reports without failing the agent (such as
   missing metadata for a model name) are printed as one warning, and
   failed MCP tool calls (such as those refused for lack of approval) as
@@ -581,7 +595,7 @@ agents:
   can write files regardless, as under every harness.
 - **No session history.** Each agent's session goes to a database in
   its scratch directory (`OPENCODE_DB`), deleted afterward, so it isn't
-  added to your history (pi, Claude Code, and Codex save no session
+  added to your history (pi, OhMyPi, Claude Code, and Codex save no session
   either; Antigravity is the exception).
   Snapshots (OpenCode's undo) are turned off, so a run doesn't copy the
   project's files, untracked ones included, into OpenCode's data
@@ -655,6 +669,47 @@ agents:
 - **Subagents.** Subagent tools cannot be disabled via CLI flags; as
   with OpenCode, a subagent's token usage may not appear in its parent's
   usage totals.
+
+An entry with `harness: omp` runs under
+[OhMyPi](https://github.com/can1357/oh-my-pi) (`omp`), using your own
+`omp` credentials, MCP servers, and approval settings:
+
+```yaml
+agents:
+  - harness: omp
+    provider: openai-codex
+    model: gpt-5.6-luna
+  - harness: omp
+    provider: anthropic
+    model: claude-sonnet-5-5
+```
+
+- **Provider and model.** `provider` and `model` are joined as
+  `provider/model` for `--model` (see `omp models`).
+- **Authentication and billing.** Left to `omp`: an agent uses whatever
+  OAuth logins (`omp login`) or provider API keys `omp` has. Token usage
+  and estimated cost are summed across turns from `omp`'s JSONL stream.
+- **Tools, permissions, and context.** `--tools read,grep,glob,bash`
+  requests only `read`, `grep`, `glob`, and `bash` from `omp`'s built-ins
+  (withholding all other built-ins unless auto-added by enabled `omp`
+  settings such as memory, `autolearn`, `astGrep`, or experimental
+  context management — all off by default; extension, custom, and MCP
+  tools also remain governed by `omp` config). Note that if `omp` config
+  disables `bash.enabled`, `grep.enabled`, or `glob.enabled`, `omp`
+  exits 2.
+  `agent-council` also passes `--allow-home --no-session --no-title --no-lsp --no-pty`
+  and appends the shared read-only scaffolding via `--append-system-prompt`
+  (which replaces any discovered `APPEND_SYSTEM.md`). It passes neither
+  `--approval-mode` nor `--auto-approve`, so tool approvals and shell
+  restrictions follow `omp`'s effective config (`~/.omp/agent/config.yml`
+  merged with project-layer `.omp/config.yml`, `.omp/settings.json`, or
+  `.claude/settings.json`, with no trust prompt): `tools.approvalMode`
+  defaults to `yolo`, where `bash` and MCP calls run without prompting;
+  calls that require approval (`always-ask`, per-tool `tools.approval`
+  or `bash.patterns` `prompt` rules, `tools.restrictedFolders`, or
+  provider safety checks) fail closed in `-p` mode and `agent-council`
+  reports those refusals as warnings (explicit `deny` rules are ordinary
+  tool errors).
 
 ## Running
 
@@ -859,7 +914,8 @@ already written:
 
 - Running agents, the consolidator included, get SIGTERM (pi, Claude
   Code, Codex, and Antigravity then also stop the commands they started; OpenCode
-  doesn't, and didn't exit within the 5 seconds in a check with 1.19.6)
+  doesn't, and didn't exit within the 5 seconds in a check with 1.19.6;
+  OhMyPi's behavior is not yet observed)
   and a shared 5 seconds to exit before
   they are killed. A killed agent can't stop the commands it started, so
   those may keep running.
@@ -1041,7 +1097,7 @@ agent-council-reports/
   `<agent-number>`, and, if the report was split, ends in `_findings` or `_meta` before `.md`); `<hh-mm-ss>` includes the run dir's suffix, if any,
   and `<provider>` and `<model>` are sanitized like the query slug below,
   but keep their case. `<harness>` is the agent's (or consolidator's)
-  `harness` config value, `pi`, `claude`, `codex`, `opencode`, or `agy` (see
+  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, or `omp` (see
   [Choosing a harness](#choosing-a-harness)).
   `<agent-number>` is the agent's 1-based position in the config's
   `agents` list (`01`, `02`, ...), so every report has a unique name even
@@ -1101,9 +1157,9 @@ agent-council-reports/
   it made (for pi, its tools' requests too, such as a `codemode`
   script's `models.classify` calls), as reported by the harness: `input` (excluding cached input),
   `cache_read`, `cache_write`, and `output` token counts, plus `cost` in
-  US dollars when the harness could price the usage (pi uses its own price
-  table, so models missing from it have no cost; OpenCode uses its own
-  model catalog; Claude Code prices usage
+  US dollars when the harness could price the usage (pi and OhMyPi use
+  their own price tables, so models missing from them have no cost; OpenCode
+  uses its own model catalog; Claude Code prices usage
   at Anthropic's API list prices; Codex and Antigravity price nothing,
   so Codex and Antigravity agents have no cost), recorded as the harness reports it,
   only rounded to six decimal places. It is an estimate, not what you're
@@ -1241,9 +1297,9 @@ page.
   prompt file's contents (with one trailing newline removed), a blank
   line, and the report-format addendum
   (`lib/agent_council/templates/analyst_format.md`, copied into each run
-  dir), piped to the agent's harness on stdin (verbatim for pi, Claude
-  Code, Codex, and OpenCode; wrapped as an NDJSON user message with the
-  shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
+  dir), piped to the agent's harness on stdin (verbatim for pi, OhMyPi,
+  Claude Code, Codex, and OpenCode; wrapped as an NDJSON user message with
+  the shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
   Markdown report with `##` section headings, which can conflict with a
   prompt that asks for some other output form (the smoke-test prompt's
   "Reply with just the number, then one sentence explaining how you got
@@ -1356,6 +1412,22 @@ page.
   - The final response, usage (without cost), and soft-denied tool call
     warnings (`denied_actions`) are read from the terminal `result` event.
     [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
+- Under OhMyPi, each agent runs as
+  `omp -p --mode json --allow-home --no-session --no-title --no-lsp --no-pty --tools read,grep,glob,bash --model P/M --append-system-prompt <scaffolding>`,
+  with the prompt on stdin.
+  - `--tools` requests only `read`, `grep`, `glob`, and `bash` from
+    `omp`'s built-ins (withholding all other built-ins unless auto-added
+    by enabled `omp` settings; extension, custom, and MCP tools remain
+    governed by `omp` config).
+  - `--allow-home` keeps `omp` in the current directory if run from `$HOME`;
+    `--no-session` keeps runs ephemeral; `--no-title` disables auto-title
+    generation; `--no-lsp` avoids LSP contention across parallel agents;
+    `--no-pty` runs `bash` non-interactively.
+  - The final response, token usage, and estimated cost are read from
+    `message_end` events (as for `pi`); approval and provider safety-check
+    refusals in `-p` mode surface as warnings, and error-level `notice`
+    events serve as a fallback reason on nonzero exits.
+    [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and
   privacy](#safety-and-privacy)). A fixed scaffolding text appended to
@@ -1401,7 +1473,7 @@ settings — `agent-council` passes neither `--sandbox` nor `--mode`).
 Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a
-  shell tool (pi's and OpenCode's `bash`, Claude Code's `Bash`, Codex's,
+  shell tool (pi's, OpenCode's, and OhMyPi's `bash`, Claude Code's `Bash`, Codex's,
   or Antigravity's `run_command`), running as you, in
   the directory you run from, with your environment (including any API
   keys in it; agent-council only sets `TMPDIR`, to the agent's scratch
@@ -1417,6 +1489,10 @@ Before running it, know that:
   of OpenCode's, the file-editing ones, unless your config or the
   project's allows them;
   of Claude Code's, all but `Read`, `Grep`, `Glob`, and `Bash`; of
+  OhMyPi's built-ins, all but `read`, `grep`, `glob`, and `bash` unless
+  auto-added by enabled `omp` settings (such as write-capable memory or
+  `autolearn` skill tools, all off by default; extension, custom, and MCP
+  tools also follow `omp` config); of
   Antigravity's, `write_file(*)`, `execute_url(*)`, and `download_url(*)`
   are denied via `--settings`; of
   Codex's, none, so Codex agents also have its file-editing tool, and
@@ -1428,9 +1504,10 @@ Before running it, know that:
   the ones you've configured, the analyzed project's (for pi and Codex,
   if you trust the project; for Claude Code, those you've approved; for
   OpenCode, those its `opencode.json` names, without asking; for
-  Antigravity, those `.agents/mcp_config.json` names),
-  those your pi extensions or your OpenCode, Claude Code, Codex, and
-  Antigravity plugins
+  Antigravity, those `.agents/mcp_config.json` names; for OhMyPi, those
+  its `mcp.json` files name, with no trust prompt),
+  those your pi or OhMyPi extensions or your OpenCode, Claude Code, Codex,
+  and Antigravity plugins
   provide, and Codex's bundled apps connectors (GitHub and others). A
   server that writes (posting to chat, commenting on an issue, changing a ticket or a database) is as
   available to a pi agent as it is to you, and only the read-only
@@ -1441,12 +1518,16 @@ Before running it, know that:
   agents run an MCP tool only if your settings or config (or, for Claude
   Code, the analyzed project's settings) already allow it, since
   they can't ask (see [Choosing a harness](#choosing-a-harness)); pi
-  agents can call any MCP tool pi gives them, and OpenCode agents any
-  that their permissions don't set to `ask` or `deny`. The read-only instructions
+  agents can call any MCP tool pi gives them, OpenCode agents any
+  that their permissions don't set to `ask` or `deny`, and OhMyPi agents
+  any under `omp`'s default `tools.approvalMode: yolo` (unless your
+  `tools.approvalMode`, `tools.approval`, or `tools.restrictedFolders`
+  settings block or prompt for it). The read-only instructions
   tell agents not to act outside the machine (post, comment, or change
   records), but they are only instructions. Before a run, remove or
-  disable servers you don't want agents to have (in pi, OpenCode, Claude Code,
-  Codex, or Antigravity's own config, the analyzed project's, or the extension or
+  disable servers you don't want agents to have (in pi, OpenCode, OhMyPi,
+  Claude Code, Codex, or Antigravity's own config, the analyzed project's,
+  or the extension or
   plugin that provides them; Codex's apps connectors are its `apps`
   feature), or run in an environment without them.
 - **pi agents can call other models.** `codemode`, which every pi agent
@@ -1456,10 +1537,12 @@ Before running it, know that:
   script passes it to any model pi has credentials for, billed to you
   (its usage is counted in the agent's). The read-only instructions
   don't limit it.
-- **Your pi extensions, your OpenCode plugins, your Claude Code hooks
+- **Your pi and OhMyPi extensions, your OpenCode plugins, your Claude Code hooks
   and plugins, your Codex skills, plugins, and trusted hooks, and your
   Antigravity hooks, skills, and plugins load.**
-  Extensions you've installed load for every pi agent, as you, and
+  Extensions you've installed load for every pi agent, as you; OhMyPi
+  extensions, hooks, skills, and plugins (yours and the project's) load
+  for every OhMyPi agent; and
   OpenCode plugins, yours and the project's, for every OpenCode agent.
   Your Claude Code hooks and plugins run for every Claude Code agent, as
   you, and so do hooks the analyzed repository's `.claude` settings
@@ -1477,6 +1560,11 @@ Before running it, know that:
   `AGENTS.md` files and `opencode.json`, with no trust step (checked);
   Antigravity its `AGENTS.md`, `GEMINI.md`, `.agents/rules/`, and
   `.agents/hooks.json` (subject to `agy`'s workspace trust rules);
+  OhMyPi its context files (such as `AGENTS.md`), project settings
+  (`.omp/config.yml`, `.omp/settings.json`, `.claude/settings.json`,
+  which merge over `~/.omp/agent/config.yml` and can override approval
+  rules), and `.omp`/`.claude` resources, hooks, extensions, and MCP
+  definitions with no trust prompt;
   Claude Code its
   `CLAUDE.md` files and `.claude` settings, which apply without the
   trust prompt an interactive session would show first (their hooks,
@@ -1495,7 +1583,10 @@ Before running it, know that:
   (for a Claude Code agent, wherever your `claude` sends it: Anthropic,
   unless it is set up for another; for a Codex agent, wherever your
   `codex` sends it: OpenAI, unless its config names another provider;
-  for an OpenCode agent, to its entry's provider; for an Antigravity
+  for an OpenCode agent, to its entry's provider; for an OhMyPi agent,
+  to its entry's provider (plus any other providers configured for `omp`
+  auxiliary roles such as compaction/`smol`, `judge`, or Spotlight unless
+  restricted in `omp` config); for an Antigravity
   agent, wherever your `agy` sends it: Google AI, Gemini API, or Vertex
   AI). The
   consolidator's provider receives the prompt and all reports, plus

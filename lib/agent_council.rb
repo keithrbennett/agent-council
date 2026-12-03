@@ -249,7 +249,8 @@ module AgentCouncil
   # The harness's warnings about an agent: what the harness kept it
   # from doing, or errors it hit without failing (see
   # ClaudeCodeHarness.warnings, CodexHarness.warnings,
-  # OpenCodeHarness.warnings, and AntigravityHarness.warnings), which a report
+  # OpenCodeHarness.warnings, AntigravityHarness.warnings, and
+  # OmpHarness.warnings), which a report
   # may lack, or which may be why the agent failed. Advisory only: failing to read them must not
   # fail an agent whose report is saved, so that becomes a warning too.
   # Each is a plain_line, so wherever it goes (console, report, run.json,
