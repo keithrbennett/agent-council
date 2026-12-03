@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## 0.5.0 (2026-12-03)
+
 - **A fifth harness: Google Antigravity (`harness: agy`).** Agents (and
   the consolidator) can now run under Google's `agy` CLI (tested with
   1.5.22), billed however your `agy` login is (Google AI subscription,
