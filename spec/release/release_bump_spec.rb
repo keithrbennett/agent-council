@@ -62,7 +62,89 @@ RSpec.describe AgentCouncil::Release::ReleaseBump do
     expect { described_class.new('0.4.0', date: release_date).call }.to output.to_stdout
 
     expect(version_file.read).to include("VERSION = '0.4.0'")
-    expect(notes_file.read).to include("## Unreleased\n\n## 0.4.0 (2026-12-01) (Breaking)\n\n- Added")
+    expect(notes_file.read)
+      .to include("## Unreleased\n\n_No entries yet._\n\n## 0.4.0 (2026-12-01) (Breaking)\n\n- Added")
+  end
+
+  it 'strips a leftover placeholder from the finalized release section' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      - Added feature.
+
+      ## 0.3.0 (2026-11-20)
+    MD
+
+    expect { described_class.new('0.4.0', date: release_date).call }.to output.to_stdout
+
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      ## Unreleased
+
+      _No entries yet._
+
+      ## 0.4.0 (2026-12-01)
+
+      - Added feature.
+
+      ## 0.3.0 (2026-11-20)
+    MD
+  end
+
+  it 'leaves one blank line when finalizing a placeholder-only unreleased section' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      ## 0.4.0 (unreleased)
+
+      _No entries yet._
+
+      ## 0.4.0.pre.1 (2026-11-30)
+
+      - Added agent-council-ps.
+    MD
+
+    expect { described_class.new('0.4.0', date: release_date).call }
+      .to output(/Updated/).to_stdout
+      .and output(/WARNING: RELEASE_NOTES\.md section for 0\.4\.0 is empty/).to_stderr
+
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      ## 0.4.0 (2026-12-01)
+
+      ## 0.4.0.pre.1 (2026-11-30)
+
+      - Added agent-council-ps.
+    MD
+  end
+
+  it 'handles a placeholder at EOF, CRLF line endings, and preserves extra blank lines elsewhere' do
+    notes_file.write(
+      "# Release Notes\r\n\r\n## Unreleased\r\n\r\n_No entries yet._\r\n\r\n- A\r\n\r\n\r\n- B\r\n"
+    )
+    expect { described_class.new('0.4.0', date: release_date).call }.to output.to_stdout
+    expect(notes_file.read).to eq(
+      "# Release Notes\r\n\r\n## Unreleased\r\n\r\n_No entries yet._\r\n\r\n" \
+      "## 0.4.0 (2026-12-01)\r\n\r\n- A\r\n\r\n\r\n- B\r\n"
+    )
+
+    notes_file.write("# Release Notes\n\n## 0.4.0 (unreleased)\n\n_No entries yet._\n")
+    expect { described_class.new('0.4.0', date: release_date).call }
+      .to output.to_stdout
+      .and output(/WARNING/).to_stderr
+    expect(notes_file.read).to eq("# Release Notes\n\n## 0.4.0 (2026-12-01)\n")
+
+    notes_file.write("# Release Notes\n\n## Unreleased\n\n_No entries yet._\n- Adjacent bullet.\n")
+    expect { described_class.new('0.4.0', date: release_date).call }.to output.to_stdout
+    expect(notes_file.read).to eq(
+      "# Release Notes\n\n## Unreleased\n\n_No entries yet._\n\n## 0.4.0 (2026-12-01)\n\n- Adjacent bullet.\n"
+    )
   end
 
   it 'warns when finalizing an empty unreleased section (e.g. after a prerelease bump)' do
@@ -107,7 +189,8 @@ RSpec.describe AgentCouncil::Release::ReleaseBump do
     expect { described_class.new('0.4.0.pre.1', date: release_date).call }.to output.to_stdout
 
     expect(version_file.read).to include("VERSION = '0.4.0.pre.1'")
-    expect(notes_file.read).to include("## 0.4.0 (unreleased)\n\n## 0.4.0.pre.1 (2026-12-01)\n\n- Added")
+    expect(notes_file.read)
+      .to include("## 0.4.0 (unreleased)\n\n_No entries yet._\n\n## 0.4.0.pre.1 (2026-12-01)\n\n- Added")
   end
 
   it 'supports a v-prefixed versioned unreleased heading' do

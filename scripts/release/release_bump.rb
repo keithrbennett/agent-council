@@ -69,8 +69,10 @@ module AgentCouncil
       private def update_release_notes(notes_source)
         release_date = @date.strftime('%Y-%m-%d')
         prerelease = Gem::Version.new(@version).prerelease?
+        placeholder = ReleaseMetadata::UNRELEASED_PLACEHOLDER
 
-        notes_source.sub(ReleaseMetadata::UNRELEASED_HEADING) do |heading|
+        cleaned = strip_placeholder_from_unreleased(notes_source)
+        cleaned.sub(ReleaseMetadata::UNRELEASED_HEADING) do |heading|
           outer_match = Regexp.last_match
           carriage_return = heading.end_with?("\r") ? "\r" : ''
           newline = "#{carriage_return}\n"
@@ -78,16 +80,51 @@ module AgentCouncil
             heading_version = versioned[:version]
             verify_heading_version!(heading_version, prerelease: prerelease)
             if prerelease
-              "#{heading.chomp("\r")}#{newline}#{newline}## #{@version} (#{release_date})#{carriage_return}"
+              "#{heading.chomp("\r")}#{newline}#{newline}#{placeholder}#{newline}#{newline}" \
+                "## #{@version} (#{release_date})#{carriage_return}"
             else
               "## #{@version} (#{release_date})#{carriage_return}"
             end
           else
             annotation = outer_match[:annotation].to_s
             suffix = annotation.empty? ? '' : " #{annotation}"
-            "## Unreleased#{newline}#{newline}## #{@version} (#{release_date})#{suffix}#{carriage_return}"
+            "## Unreleased#{newline}#{newline}#{placeholder}#{newline}#{newline}" \
+              "## #{@version} (#{release_date})#{suffix}#{carriage_return}"
           end
         end
+      end
+
+      # Remove any placeholder line (plus one adjacent blank line) from the
+      # unreleased section before moving its body under the new release heading,
+      # preserving line endings and any surrounding blank lines elsewhere.
+      private def strip_placeholder_from_unreleased(notes_source)
+        lines = notes_source.lines
+        start_idx = lines.index { |line| line.match?(ReleaseMetadata::UNRELEASED_HEADING) }
+        return notes_source unless start_idx
+
+        end_idx = ((start_idx + 1)...lines.length)
+          .find { |i| lines[i].match?(ReleaseMetadata::SECTION_HEADING) } || lines.length
+        section = remove_placeholder_lines(lines[(start_idx + 1)...end_idx])
+        (lines[0..start_idx] + section + lines[end_idx..]).join
+      end
+
+      private def remove_placeholder_lines(section)
+        result = []
+        idx = 0
+        while idx < section.length
+          if section[idx].strip == ReleaseMetadata::UNRELEASED_PLACEHOLDER
+            if idx + 1 < section.length && section[idx + 1].strip.empty?
+              idx += 2
+            else
+              result.pop if idx + 1 == section.length && result.last&.strip&.empty?
+              idx += 1
+            end
+          else
+            result << section[idx]
+            idx += 1
+          end
+        end
+        result
       end
 
       private def verify_heading_version!(heading_version, prerelease:)

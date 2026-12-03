@@ -19,6 +19,8 @@ module AgentCouncil
       VERSIONED_UNRELEASED_HEADING = /^## v?(?<version>[^\s\r\n]+)[ \t]+\(unreleased\)[ \t]*\r?$/i
       DATED_RELEASE_HEADING =
         /^## v?(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)[ \t]+\(\d{4}-\d{2}-\d{2}\)(?:[ \t]+[^\r\n]*)?\r?$/
+      SECTION_HEADING = /^##(?:[ \t]|$)/
+      UNRELEASED_PLACEHOLDER = '_No entries yet._'
 
       # A version is valid only if RubyGems accepts it AND Gem::Version#to_s reproduces it
       # verbatim. #to_s is what `gem build` uses for the built gem's filename, so this ensures
@@ -57,8 +59,8 @@ module AgentCouncil
         return false unless heading_index
 
         content = lines[(heading_index + 1)..] || []
-        section = content.take_while { |line| !line.match?(/^##(?:[ \t]|$)/) }
-        section.any? { |line| !line.strip.empty? }
+        section = content.take_while { |line| !line.match?(SECTION_HEADING) }
+        section.any? { |line| substantive_line?(line) }
       end
 
       def self.latest_released_version(source)
@@ -77,10 +79,16 @@ module AgentCouncil
           next false unless line.match?(UNRELEASED_HEADING)
 
           content = lines[(idx + 1)..] || []
-          section = content.take_while { |l| !l.match?(/^##(?:[ \t]|$)/) }
-          section.any? { |l| !l.strip.empty? }
+          section = content.take_while { |l| !l.match?(SECTION_HEADING) }
+          section.any? { |l| substantive_line?(l) }
         end
       end
+
+      def self.substantive_line?(line)
+        stripped = line.strip
+        !stripped.empty? && stripped != UNRELEASED_PLACEHOLDER
+      end
+      private_class_method :substantive_line?
 
       def self.release_heading_pattern(version)
         /^## v?#{Regexp.escape(version)}[ \t]+\(\d{4}-\d{2}-\d{2}\)(?:[ \t]+[^\r\n]*)?\r?$/

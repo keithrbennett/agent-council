@@ -44,10 +44,10 @@ Replacing `VERSION` with the release version (for example, `0.4.0` or `0.5.0.pre
 The task:
 
 - validates that the version is well-formed, at least the current `VERSION`, and newer than the latest dated entry in `RELEASE_NOTES.md`, then updates `lib/agent_council/version.rb`
-- finalizes the unreleased heading in `RELEASE_NOTES.md`:
+- finalizes the unreleased heading in `RELEASE_NOTES.md` (stripping any leftover `_No entries yet._` placeholder from the section being finalized; `bin/pre-release-check` ignores the placeholder under `## Unreleased` and rejects an empty finalized section):
   - for a final release over `## <x.y.z> (unreleased)`, verifies the version matches and replaces the heading with `## VERSION (YYYY-MM-DD)`
-  - for a prerelease over `## <x.y.z> (unreleased)`, verifies the base version matches and inserts `## VERSION (YYYY-MM-DD)` below it (moving the existing bullets under the prerelease heading and leaving `## <x.y.z> (unreleased)` empty above it; before the final release, add or consolidate notes under `## <x.y.z> (unreleased)` or `## <x.y.z> (YYYY-MM-DD)`, since `bin/pre-release-check` rejects an empty release section)
-  - for an `## Unreleased` heading, inserts `## VERSION (YYYY-MM-DD)` below it and leaves `## Unreleased` empty for the next cycle
+  - for a prerelease over `## <x.y.z> (unreleased)`, verifies the base version matches and inserts `## VERSION (YYYY-MM-DD)` below it (moving the existing bullets under the prerelease heading and leaving `_No entries yet._` under `## <x.y.z> (unreleased)`; before the final release, replace `_No entries yet._` with final notes or consolidate notes under `## <x.y.z> (YYYY-MM-DD)`)
+  - for an `## Unreleased` heading, inserts `## VERSION (YYYY-MM-DD)` below it and leaves `_No entries yet._` under `## Unreleased` for the next cycle
 - prints the `git diff`, commit, push, and check commands to run next
 
 Review the diff and check that `RELEASE_NOTES.md`, `README.md`, and other docs are
@@ -134,8 +134,9 @@ When you begin work toward the next version (for example, `0.5.0`):
 
 - If `RELEASE_NOTES.md` does not already have an unreleased heading (a final bump over
   `## <x.y.z> (unreleased)` removes it, whereas an `## Unreleased` or prerelease bump
-  keeps one), add `## 0.5.0 (unreleased)` or `## Unreleased` at the top so the next
-  `rake release:bump[...]` has exactly one unreleased heading to finalize.
+  keeps one), add `## 0.5.0 (unreleased)` or `## Unreleased` (with `_No entries yet._`
+  beneath it) at the top so the next `rake release:bump[...]` has exactly one
+  unreleased heading to finalize.
 - Optionally bump `lib/agent_council/version.rb` to `0.5.0.pre`.
 
 ## Rollback

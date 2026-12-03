@@ -69,9 +69,12 @@ RSpec.describe AgentCouncil::Release::ReleaseMetadata do
       expect(described_class.release_section_content?(notes, '0.4.0')).to be(true)
     end
 
-    it 'returns false when the release section is empty or missing' do
+    it 'returns false when the release section is empty, placeholder-only, or missing' do
       empty_notes = "# Release Notes\n\n## 0.4.0 (2026-12-01)\n\n## 0.3.0 (2026-11-20)\n\n- Older.\n"
+      placeholder_notes =
+        "# Release Notes\n\n## 0.4.0 (2026-12-01)\n\n_No entries yet._\n\n## 0.3.0 (2026-11-20)\n"
       expect(described_class.release_section_content?(empty_notes, '0.4.0')).to be(false)
+      expect(described_class.release_section_content?(placeholder_notes, '0.4.0')).to be(false)
       expect(described_class.release_section_content?(empty_notes, '0.5.0')).to be(false)
     end
   end
@@ -103,10 +106,13 @@ RSpec.describe AgentCouncil::Release::ReleaseMetadata do
       expect(described_class.unreleased_content?(notes)).to be(true)
     end
 
-    it 'returns false when the unreleased section is empty or absent' do
+    it 'returns false when the unreleased section is empty, placeholder-only, or absent' do
       empty_unreleased = "# Release Notes\n\n## Unreleased\n\n## 0.4.0 (2026-12-01)\n\n- Done\n"
+      placeholder_unreleased =
+        "# Release Notes\n\n## Unreleased\n\n_No entries yet._\n\n## 0.4.0 (2026-12-01)\n\n- Done\n"
       no_unreleased = "# Release Notes\n\n## 0.4.0 (2026-12-01)\n\n- Done\n"
       expect(described_class.unreleased_content?(empty_unreleased)).to be(false)
+      expect(described_class.unreleased_content?(placeholder_unreleased)).to be(false)
       expect(described_class.unreleased_content?(no_unreleased)).to be(false)
     end
   end
