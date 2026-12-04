@@ -163,9 +163,10 @@ module AgentCouncil
   # without one it's spawned untracked.
   module_function def run_agent(agent, prompt, run_dir, file_prefix, index: nil, filename: nil, meta: {},
     header: nil, pool: nil)
+    harness_name = agent['harness'] if agent.is_a?(Hash)
     provider = agent['provider'] if agent.is_a?(Hash)
     model = agent['model'] if agent.is_a?(Hash)
-    label = agent_label(Harnesses.name_of(agent), provider, model, index)
+    label = agent_label(harness_name, provider, model, index)
     # Config entries are validated at startup; this guards direct callers.
     if (error = entry_error(agent))
       return [label, false, "config entry #{error}", nil, []]
@@ -311,8 +312,7 @@ module AgentCouncil
       fields, body = parse_front_matter(File.read(File.join(reviews_dir, name), encoding: ENCODING))
       next unless fields && fields['provider'] && fields['model']
 
-      [agent_label(Harnesses.name_of(fields), fields['provider'], fields['model'], fields['agent_index']),
-        body, fields]
+      [agent_descriptor(fields, fields['agent_index']), body, fields]
     end
   end
 
@@ -610,7 +610,7 @@ module AgentCouncil
 
     prompt = consolidation_prompt(original_prompt, reports, failures)
     source_runs = analyst_runs.grep(Hash).to_h do |run|
-      [agent_label(Harnesses.name_of(run), run['provider'], run['model'], run['agent_index']), run]
+      [agent_descriptor(run, run['agent_index']), run]
     end
     # timestamp is the run's start; consolidated_at is this consolidation's,
     # which is later when done by --consolidate.
@@ -995,10 +995,11 @@ module AgentCouncil
     end
   end
 
-  # "harness / provider / model" for a config entry (or a report's front
-  # matter, which has the same keys).
-  module_function def agent_descriptor(entry)
-    agent_label(Harnesses.name_of(entry), entry['provider'], entry['model'])
+  # "<harness> / <provider> / <model>" (or "#<index> <harness> / <provider> /
+  # <model>" when indexed) for a config entry, report front matter, or
+  # run.json entry.
+  module_function def agent_descriptor(entry, index = nil)
+    agent_label(Harnesses.name_of(entry), entry['provider'], entry['model'], index)
   end
 
   # AGENT_COUNCIL_OPTS as UTF-8, or nil when unset. Retagged because ENV
@@ -1245,7 +1246,7 @@ module AgentCouncil
     puts_paths(argv[1] ? relative_path(config_path) : "[default] #{config_path}", prompt_path, run_dir)
     puts "\nConfigured Review Agents (#{agents.size}):"
     agents.each_with_index do |agent, i|
-      puts "  ##{i + 1} #{agent_descriptor(agent)}"
+      puts "  #{agent_descriptor(agent, i + 1)}"
     end
     puts "\nConfigured Consolidator Agent:\n  #{agent_descriptor(consolidator)}" if consolidator
     puts_ps_hint
@@ -1455,7 +1456,7 @@ module AgentCouncil
   # failure (analyst_runs: its analyst entries); else it isn't known,
   # and needn't be a failure: the run may have been interrupted, or a
   # report removed. An agent the config copy gives an unknown harness is
-  # still listed: it needs no harness to be labeled, and the config may
+  # still listed: it needs no known harness to be labeled, and the config may
   # come from a newer version.
   module_function def missing_agents(config, reports, analyst_runs = [])
     agents = config['agents'].is_a?(Array) ? config['agents'] : []
@@ -1463,7 +1464,7 @@ module AgentCouncil
     agents.each_with_index.filter_map do |agent, i|
       next unless labelable_entry?(agent)
 
-      label = agent_label(Harnesses.name_of(agent), agent['provider'], agent['model'], i + 1)
+      label = agent_descriptor(agent, i + 1)
       next if present.include?(label)
 
       [label, recorded_failure(agent, i + 1, analyst_runs) || MISSING_REPORT_REASON]

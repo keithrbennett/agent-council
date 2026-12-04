@@ -513,8 +513,12 @@ RSpec.describe 'agent-council end to end' do
     expect(body).to include("| harness | claude |\n", 'Claude answer.')
     findings = reports('*_consolidated_claude_anthropic_split_findings.md')
     expect(findings.size).to eq(1), output_report
-    expect(File.read(findings.first))
-      .to include("- Consolidator warnings: #{warning.delete_prefix('Warning: ')}\n")
+    findings_text = File.read(findings.first)
+    expect(findings_text)
+      .to include("- Consolidator warnings: #{warning.delete_prefix('Warning: ')}\n",
+        "- #1 pi / done / m1\n", "- #2 claude / anthropic / denied\n")
+    expect(File.read(File.join(bin_dir, 'consolidation_prompt')))
+      .to include("## Report from #1 pi / done / m1\n", "## Report from #2 claude / anthropic / denied\n")
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].map { |a| a['harness'] }).to eq(%w[pi claude])
     expect(run['analysts'].map { |a| a['warnings'] })
@@ -523,7 +527,12 @@ RSpec.describe 'agent-council end to end' do
     expect(run['consolidations'].first['warnings']).to eq(['Claude Code refused 1 tool call: Bash (make)'])
     expect(out.scan("      #{warning}\n").size).to eq(2), output_report # the analyst's and the consolidator's
     meta = File.read(reports('*_meta.md').first)
+    meta_fields, = AgentCouncil.parse_front_matter(meta)
+    expect(meta_fields['sources']).to eq(['#1 pi / done / m1', '#2 claude / anthropic / denied'])
     expect(meta).to include("| warnings | #{warning.delete_prefix('Warning: ')} |")
+    expect(meta.scan(/^\| #.*$/))
+      .to match([/\A#{source_row('#1 pi / done / m1')}\z/,
+        /\A#{source_row('#2 claude / anthropic / denied')}\z/])
   end
 
   it "reports a failed agent's warnings, to the console, run.json, and the consolidator" do

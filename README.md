@@ -971,7 +971,7 @@ any suffix). Exit status is 0 only if the consolidation succeeded.
     add `harness: pi` to it (the error message says so).
   - Leave the copy's `agents:` exactly as they were (same order,
     harnesses, providers, and models): an agent counts as having no
-    report when no report carries its number, provider, and model.
+    report when no report carries its number, harness, provider, and model.
 - **The consolidation instructions are the current template's** (the
   installed gem's, or a checkout's own), which may have changed since
   the run.

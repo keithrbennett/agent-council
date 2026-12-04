@@ -210,8 +210,9 @@ RSpec.describe AgentCouncil do
     # Config entries are validated at startup; run_agent guards direct callers.
     it 'fails an entry without a harness, spawning nothing' do
       allow(Open3).to receive(:capture3)
-      _label, ok, detail =
+      label, ok, detail =
         described_class.run_agent(agent.except('harness'), 'prompt', run_dir, 'prefix', index: 1)
+      expect(label).not_to include('pi')
       expect(ok).to be(false)
       expect(detail).to eq("config entry is missing 'harness'")
       expect(Open3).not_to have_received(:capture3)
@@ -1341,11 +1342,11 @@ RSpec.describe AgentCouncil do
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, 'a_01_pi_zai_glm-5.3.md'),
           "---\nprovider: zai\nmodel: glm-5.3\nagent_index: 1\n---\n\nbody A")
-        File.write(File.join(dir, 'b_02_pi_zai_glm-5.3.md'),
-          "---\nprovider: zai\nmodel: glm-5.3\nagent_index: 2\n---\n\nbody B")
+        File.write(File.join(dir, 'b_02_claude_zai_glm-5.3.md'),
+          "---\nharness: claude\nprovider: zai\nmodel: glm-5.3\nagent_index: 2\n---\n\nbody B")
 
         reports = described_class.collect_reports(dir).map { |label, body, _fields| [label, body] }
-        expect(reports).to eq([['#1 pi / zai / glm-5.3', 'body A'], ['#2 pi / zai / glm-5.3', 'body B']])
+        expect(reports).to eq([['#1 pi / zai / glm-5.3', 'body A'], ['#2 claude / zai / glm-5.3', 'body B']])
       end
     end
 
@@ -1831,7 +1832,9 @@ RSpec.describe AgentCouncil do
         reviews = File.join(dir, 'reviews')
         FileUtils.mkdir_p(reviews)
         File.write(File.join(reviews, 'analyst.md'),
-          described_class.with_front_matter({ 'provider' => 'openai', 'model' => 'gpt-x' }, 'findings'))
+          described_class.with_front_matter(
+            { 'harness' => 'claude', 'provider' => 'openai', 'model' => 'gpt-x' }, 'findings'
+          ))
 
         allow(Time).to receive(:now).and_return(Time.new(2026, 9, 3, 19, 40, 5, '+07:00'))
         captured = nil
@@ -1849,7 +1852,8 @@ RSpec.describe AgentCouncil do
               'query'     => 'check-prev-commits',
               'timestamp' => '2026-09-03T19:23:57',
             }, prompt_path: 'prompts/check-prev-commits_prompt.md',
-            analyst_runs: [{ 'provider' => 'openai', 'model' => 'gpt-x', 'duration_seconds' => 65 }])
+            analyst_runs: [{ 'harness' => 'claude', 'provider' => 'openai', 'model' => 'gpt-x',
+                             'duration_seconds' => 65 }])
         end.to output(/Not splitting/).to_stderr # the stubbed report has no marker
         expect(ok).to be(true)
         expect(label).to eq('pi / zai / glm-5.3')
@@ -1879,7 +1883,7 @@ RSpec.describe AgentCouncil do
 
           | Source | Duration | Input | Cached | Output | Est. Cost |
           | :----- | -------: | ----: | -----: | -----: | --------: |
-          | pi / openai / gpt-x | 00:01:05 | - | - | - | - |
+          | claude / openai / gpt-x | 00:01:05 | - | - | - | - |
         HEADER
         expect(File.read(File.join(dir, 'prefix_consolidated_pi_zai_glm-5.3.md'))).to eq('consolidated body')
         expect(Dir.exist?(File.join(dir, 'consolidated'))).to be(false)
@@ -2189,10 +2193,10 @@ RSpec.describe AgentCouncil do
   end
 
   describe '.agent_descriptor' do
-    it "names the entry's harness, provider, and model" do
+    it "names the entry's harness, provider, and model, with an optional agent index" do
       expect(described_class.agent_descriptor({ 'provider' => 'p', 'model' => 'm' })).to eq('pi / p / m')
-      expect(described_class.agent_descriptor({ 'harness' => 'other', 'provider' => 'p', 'model' => 'm' }))
-        .to eq('other / p / m')
+      expect(described_class.agent_descriptor({ 'harness' => 'other', 'provider' => 'p', 'model' => 'm' }, 2))
+        .to eq('#2 other / p / m')
     end
   end
 
@@ -2303,16 +2307,18 @@ RSpec.describe AgentCouncil do
       end
     end
 
-    it 'is empty when every configured agent has a report' do
-      config = { 'agents' => [{ 'provider' => 'zai', 'model' => 'glm-5.3' }] }
-      expect(described_class.missing_agents(config, [['#1 pi / zai / glm-5.3', 'body', {}]])).to eq([])
+    it 'is empty when every configured agent has a report, and treats a harness mismatch as missing' do
+      config = { 'agents' => [{ 'harness' => 'claude', 'provider' => 'zai', 'model' => 'glm-5.3' }] }
+      expect(described_class.missing_agents(config, [['#1 claude / zai / glm-5.3', 'body', {}]])).to eq([])
+      expect(described_class.missing_agents(config, [['#1 pi / zai / glm-5.3', 'body', {}]]).map(&:first))
+        .to eq(['#1 claude / zai / glm-5.3'])
     end
 
     it 'is empty when the config copy lists no agents' do
       expect(described_class.missing_agents({}, [])).to eq([])
     end
 
-    it 'lists an agent whose harness is unknown, since labeling it needs no harness' do
+    it 'lists an agent whose harness is unknown, since labeling it needs no known harness' do
       config = { 'agents' => [{ 'harness' => 'nope', 'provider' => 'zai', 'model' => 'glm-5.3' }] }
       expect(described_class.missing_agents(config, []).map(&:first)).to eq(['#1 nope / zai / glm-5.3'])
     end
