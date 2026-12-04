@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Standardized `harness / provider / model` agent labels everywhere.**
+  Agent labels in `Started Agents:`, `Finished Agents:`, result tables,
+  error lines, consolidation prompts (including `Agents without a report`,
+  replacing the parenthesized `(harness: ...)` suffix), consolidated report
+  `sources` front matter, and `### Sources` tables now all include the
+  harness in the uniform `#<index> <harness> / <provider> / <model>`
+  format (and `<harness> / <provider> / <model>` for the consolidator),
+  disambiguating runs that use the same provider and model across different
+  harnesses.
 - **A sixth harness: OhMyPi (`harness: omp`).** Agents (and the
   consolidator) can now run under the [OhMyPi](https://github.com/can1357/oh-my-pi)
   `omp` CLI (tested with 19.1.1), using whatever provider credentials,

@@ -165,7 +165,7 @@ module AgentCouncil
     header: nil, pool: nil)
     provider = agent['provider'] if agent.is_a?(Hash)
     model = agent['model'] if agent.is_a?(Hash)
-    label = agent_label(provider, model, index)
+    label = agent_label(Harnesses.name_of(agent), provider, model, index)
     # Config entries are validated at startup; this guards direct callers.
     if (error = entry_error(agent))
       return [label, false, "config entry #{error}", nil, []]
@@ -300,9 +300,10 @@ module AgentCouncil
 
   # A run's analyst reports as [source_label, body, fields] triples, sorted
   # by filename; fields is the report's front matter. The dir is the run's
-  # reviews/ subdir; provider/model labels come from the YAML front matter
-  # run_agent writes — not from filename parsing. Files without parseable
-  # front matter naming a provider and model are not ours and are skipped.
+  # reviews/ subdir; harness/provider/model labels come from the YAML front
+  # matter run_agent writes — not from filename parsing. Files without
+  # parseable front matter naming a provider and model are not ours and are
+  # skipped.
   module_function def collect_reports(reviews_dir)
     # base: keeps reviews_dir from being read as a pattern, so a path with
     # glob characters (e.g. "[") still finds its reports.
@@ -310,7 +311,8 @@ module AgentCouncil
       fields, body = parse_front_matter(File.read(File.join(reviews_dir, name), encoding: ENCODING))
       next unless fields && fields['provider'] && fields['model']
 
-      [agent_label(fields['provider'], fields['model'], fields['agent_index']), body, fields]
+      [agent_label(Harnesses.name_of(fields), fields['provider'], fields['model'], fields['agent_index']),
+        body, fields]
     end
   end
 
@@ -359,25 +361,27 @@ module AgentCouncil
     "#{prompt.chomp}\n\n#{addendum}"
   end
 
-  # An agent's label in start and finish lines, report sources, and consolidation
-  # prompts: "#<index> <provider> / <model>", or without the index when
-  # there is none (the consolidator). missing_agents matches reports by it.
-  module_function def agent_label(provider, model, index = nil)
-    plain = "#{provider} / #{model}"
+  # An agent's label everywhere it is shown (startup list, start and finish
+  # lines, result tables, report sources, findings legend, and consolidation
+  # prompts): "#<index> <harness> / <provider> / <model>", or without the
+  # index when there is none (the consolidator). missing_agents matches
+  # reports by it.
+  module_function def agent_label(harness, provider, model, index = nil)
+    plain = "#{harness} / #{provider} / #{model}"
     index ? "##{index} #{plain}" : plain
   end
 
   # The consolidator's substantive prompt: the instructions template, the
   # original prompt every analyst answered, all reports with their source
-  # labels, and the agents without a report, as [label, reason, harness]
-  # triples; the consolidator can't otherwise know about those.
+  # labels, and the agents without a report, as [label, reason] pairs;
+  # the consolidator can't otherwise know about those.
   module_function def consolidation_prompt(original_prompt, reports, failures = [])
     template = File.read(CONSOLIDATE_PROMPT_PATH, encoding: ENCODING)
-    body = reports.map do |label, text, fields|
-      "## Report from #{label}\n\nHarness: #{Harnesses.name_of(fields)}\n\n#{text}"
+    body = reports.map do |label, text, _fields|
+      "## Report from #{label}\n\n#{text}"
     end.join("\n\n---\n\n")
-    failed = failures.map do |label, reason, harness|
-      "- #{label}#{" (harness: #{plain_line(harness)})" if harness}: #{plain_line(reason)}"
+    failed = failures.map do |label, reason|
+      "- #{label}: #{plain_line(reason)}"
     end
     failed = failures.empty? ? 'None.' : failed.join("\n")
     <<~MARKDOWN
@@ -417,13 +421,6 @@ module AgentCouncil
   # The line the consolidator is asked to write between its findings and
   # the sections describing the consultation (see consolidate_prompt.md).
   CONSOLIDATED_META_MARKER = '=== META ==='
-
-  # An analyst's label with its harness: "#<index> <harness> / <provider> /
-  # <model>", for the findings file's legend.
-  module_function def full_label(fields)
-    index = fields['agent_index']
-    index ? "##{index} #{agent_descriptor(fields)}" : agent_descriptor(fields)
-  end
 
   # [[findings, meta], nil] if text can be split on its marker line, else
   # [nil, why]: a split that can't be trusted isn't made. The marker must occur once, with text on both sides and the
@@ -601,21 +598,20 @@ module AgentCouncil
   # pool: as for run_agent.
   module_function def run_consolidation(consolidator, original_prompt, run_dir, file_prefix,
     meta: {}, prompt_path: nil, failures: [], analyst_runs: [], pool: nil)
-    provider = consolidator['provider'] if consolidator.is_a?(Hash)
-    model = consolidator['model'] if consolidator.is_a?(Hash)
     if (error = entry_error(consolidator))
       return ['consolidator', false, "config entry #{error}", nil, nil, []]
     end
 
     reports = collect_reports(File.join(run_dir, REVIEWS_DIR_NAME))
     if reports.empty?
-      return [agent_label(provider, model), false,
+      return [agent_descriptor(consolidator), false,
         "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}", nil, nil, []]
     end
 
     prompt = consolidation_prompt(original_prompt, reports, failures)
-    source_runs = analyst_runs.grep(Hash)
-      .to_h { |run| [agent_label(run['provider'], run['model'], run['agent_index']), run] }
+    source_runs = analyst_runs.grep(Hash).to_h do |run|
+      [agent_label(Harnesses.name_of(run), run['provider'], run['model'], run['agent_index']), run]
+    end
     # timestamp is the run's start; consolidated_at is this consolidation's,
     # which is later when done by --consolidate.
     meta = meta.merge('role' => 'consolidator', 'consolidated_at' => iso_timestamp(Time.now),
@@ -634,7 +630,7 @@ module AgentCouncil
       pool:     pool)
     warnings = Array(warnings)
     if ok
-      labels = reports.map { |_, _, fields| full_label(fields) }
+      labels = reports.map(&:first)
       info = ["Run: #{file_prefix}", prompt_path && "Prompt: #{File.basename(prompt_path)}",
         "Consolidated by: #{agent_descriptor(consolidator)}, #{meta['consolidated_at']}",
         ("Consolidator warnings: #{plain_line(warnings.join('; '))}" unless warnings.empty?)].compact
@@ -643,7 +639,7 @@ module AgentCouncil
     end
     [label, ok, detail, usage, meta_name, warnings]
   rescue => e
-    [agent_label(provider, model), false, failure_reason("#{e.class}: #{e.message}"), nil, nil, []]
+    [agent_descriptor(consolidator), false, failure_reason("#{e.class}: #{e.message}"), nil, nil, []]
   end
 
   module_function def relative_path(path)
@@ -999,11 +995,10 @@ module AgentCouncil
     end
   end
 
-  # "harness / provider / model" for a validated config entry, printed at
-  # startup so it is clear which agents are still running later (or for a
-  # report's front matter, which has the same keys; see full_label).
+  # "harness / provider / model" for a config entry (or a report's front
+  # matter, which has the same keys).
   module_function def agent_descriptor(entry)
-    "#{Harnesses.name_of(entry)} / #{entry['provider']} / #{entry['model']}"
+    agent_label(Harnesses.name_of(entry), entry['provider'], entry['model'])
   end
 
   # AGENT_COUNCIL_OPTS as UTF-8, or nil when unset. Retagged because ENV
@@ -1299,9 +1294,8 @@ module AgentCouncil
 
     if consolidator
       puts "\nConsolidation Report (in #{relative_path(run_dir)}):"
-      failures = agents.zip(results).reject { |_, (_, ok)| ok }.map do |agent, result|
-        label, _, detail, _, _, warnings = result
-        [label, failure_with_warnings(detail, warnings), Harnesses.name_of(agent)]
+      failures = results.reject { |_, ok| ok }.map do |label, _, detail, _, _, warnings|
+        [label, failure_with_warnings(detail, warnings)]
       end
       entry = run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
         meta: report_meta, prompt_path: prompt_path, failures: failures, analyst_runs: analyst_runs)
@@ -1456,7 +1450,7 @@ module AgentCouncil
     'reason not recorded (it may have failed, been interrupted, or had its report removed)'
 
   # For --consolidate: the config copy's agents that have no report, as
-  # [label, reason, harness] triples, as a run tells its consolidator. The
+  # [label, reason] pairs, as a run tells its consolidator. The
   # reason is the error and warnings run.json records for the agent's
   # failure (analyst_runs: its analyst entries); else it isn't known,
   # and needn't be a failure: the run may have been interrupted, or a
@@ -1469,10 +1463,10 @@ module AgentCouncil
     agents.each_with_index.filter_map do |agent, i|
       next unless labelable_entry?(agent)
 
-      label = agent_label(agent['provider'], agent['model'], i + 1)
+      label = agent_label(Harnesses.name_of(agent), agent['provider'], agent['model'], i + 1)
       next if present.include?(label)
 
-      [label, recorded_failure(agent, i + 1, analyst_runs) || MISSING_REPORT_REASON, Harnesses.name_of(agent)]
+      [label, recorded_failure(agent, i + 1, analyst_runs) || MISSING_REPORT_REASON]
     end
   end
 

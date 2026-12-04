@@ -850,30 +850,30 @@ Run this in another terminal to see (sub)process statuses:
 agent-council-ps 48200
 
 Started Agents:
-  - pid 48211  #1 deepseek / deepseek-flash
-  - pid 48212  #2 deepseek / deepseek-flash
-  - pid 48214  #3 openrouter / deepseek/deepseek-v4.1-flash-1017
-  - pid 48216  #4 openrouter / deepseek/deepseek-v4.1-flash-1017
+  - pid 48211  #1 pi / deepseek / deepseek-flash
+  - pid 48212  #2 pi / deepseek / deepseek-flash
+  - pid 48214  #3 pi / openrouter / deepseek/deepseek-v4.1-flash-1017
+  - pid 48216  #4 pi / openrouter / deepseek/deepseek-v4.1-flash-1017
 
 Finished Agents:
-  ✓ 00:01:53  #3 openrouter / deepseek/deepseek-v4.1-flash-1017
-  ✓ 00:02:31  #4 openrouter / deepseek/deepseek-v4.1-flash-1017
-  ✓ 00:02:42  #2 deepseek / deepseek-flash
-  ✓ 00:03:45  #1 deepseek / deepseek-flash
+  ✓ 00:01:53  #3 pi / openrouter / deepseek/deepseek-v4.1-flash-1017
+  ✓ 00:02:31  #4 pi / openrouter / deepseek/deepseek-v4.1-flash-1017
+  ✓ 00:02:42  #2 pi / deepseek / deepseek-flash
+  ✓ 00:03:45  #1 pi / deepseek / deepseek-flash
 
 Reviews (in agent-council-reports/2026-11-18/22-46-15/reviews):
-  Ok  Duration  Agent                                                  In  Cached    Out  Est. Cost
-  ✓   00:03:45  #1 deepseek / deepseek-flash                         1.1M    1.1M  29.4k      $0.05
-  ✓   00:02:42  #2 deepseek / deepseek-flash                       967.2k  924.8k  22.8k      $0.05
-  ✓   00:01:53  #3 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.4M  30.0k      $0.06
-  ✓   00:02:31  #4 openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.3M  25.6k      $0.02
+  Ok  Duration  Agent                                                       In  Cached    Out  Est. Cost
+  ✓   00:03:45  #1 pi / deepseek / deepseek-flash                         1.1M    1.1M  29.4k      $0.05
+  ✓   00:02:42  #2 pi / deepseek / deepseek-flash                       967.2k  924.8k  22.8k      $0.05
+  ✓   00:01:53  #3 pi / openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.4M  30.0k      $0.06
+  ✓   00:02:31  #4 pi / openrouter / deepseek/deepseek-v4.1-flash-1017    1.4M    1.3M  25.6k      $0.02
 
 --- Reviews complete (4/4 succeeded; 4.9M in (4.7M cached) / 107.9k out, $0.18) ---
 
 Consolidation Report (in agent-council-reports/2026-11-18/22-46-15):
-  - pid 48390  anthropic / claude-sonnet-5-5
-  Ok  Duration  Agent                             In  Cached   Out  Est. Cost
-  ✓   00:00:17  anthropic / claude-sonnet-5-5  11.7k       0  2.2k      $0.05
+  - pid 48390  pi / anthropic / claude-sonnet-5-5
+  Ok  Duration  Agent                                  In  Cached   Out  Est. Cost
+  ✓   00:00:17  pi / anthropic / claude-sonnet-5-5  11.7k       0  2.2k      $0.05
 ```
 
 Each agent gets a line under `Started Agents:` as it starts, with its
@@ -1208,8 +1208,9 @@ Each run starts by printing its working directory (`Working Dir:`, which
 relative paths below are shown against), config, prompt, and run
 directory (`Run Dir: agent-council-reports/2026-09-03/09-14-02`), then
 its agents under `Configured Review Agents (N):` and, if there is one,
-`Configured Consolidator Agent:`; these labels also name the harness
-(e.g. `#2 pi / openai / gpt-6.1-sol`). A line follows naming the
+`Configured Consolidator Agent:`; every agent label uses the standard
+`<harness> / <provider> / <model>` format (with `#<index>` for analysts,
+e.g. `#2 pi / openai / gpt-6.1-sol`). A line follows naming the
 `agent-council-ps` command, with the run's process ID, that shows what
 its agents are doing (see [Seeing what an agent is
 doing](RUNAWAY_AGENTS.md#seeing-what-an-agent-is-doing)).
@@ -1232,7 +1233,7 @@ agent](RUNAWAY_AGENTS.md#stopping-one-agent)), and its label. A
 `Finished Agents:` section follows, with a line per agent as it
 finishes (held until every agent has started, so the sections don't
 mix): `✓` or `✗`, its duration, its label (e.g.
-`#2 openai / gpt-6.1-sol`) and, for a failure, the reason on the line
+`#2 pi / openai / gpt-6.1-sol`) and, for a failure, the reason on the line
 below; any warnings about an agent (such as tool calls Claude Code
 refused) follow as indented `Warning:` lines, under its finish line or,
 for the consolidator, under its result row. When all reviews finish, a `Reviews` table shows which models

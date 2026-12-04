@@ -240,7 +240,7 @@ RSpec.describe 'agent-council end to end' do
   # to start.
   it 'lets one agent be stopped by its printed pid, the others going on' do
     write_config(%w[hangs hangs])
-    pid_of = ->(n) { File.read(out_path)[/^  - pid (\d+)  ##{n} hangs \/ m#{n}$/, 1] }
+    pid_of = ->(n) { File.read(out_path)[/^  - pid (\d+)  ##{n} pi \/ hangs \/ m#{n}$/, 1] }
 
     status = run_council(started: 2) do
       wait_until(5, 'the pid lines') { pid_of.(1) && pid_of.(2) }
@@ -253,7 +253,7 @@ RSpec.describe 'agent-council end to end' do
     expect(status.exitstatus).to eq(1), output_report
     expect(out).to match(/^Started Agents:\n(  - pid \d+  #[12] .*\n){2}\nFinished Agents:\n  ✗ /),
       output_report
-    expect(out).to match(%r{^  ✗ \d\d:\d\d:\d\d  #2 hangs / m2\n      pi was stopped by SIGTERM$}),
+    expect(out).to match(%r{^  ✗ \d\d:\d\d:\d\d  #2 pi / hangs / m2\n      pi was stopped by SIGTERM$}),
       output_report
     expect(out.index(/✗ \S+  #2/)).to be < out.index(/✗ \S+  #1/), output_report
     analysts = JSON.parse(File.read(reports('run.json').first))['analysts']
@@ -264,8 +264,8 @@ RSpec.describe 'agent-council end to end' do
     write_config(%w[done hangs], consolidator: 'done')
 
     status = run_council(started: 1) do
-      wait_until(5, 'the pid line') { File.read(out_path)[/^  - pid (\d+)  #2 hangs/] }
-      Process.kill('TERM', -Integer(File.read(out_path)[/^  - pid (\d+)  #2 hangs/, 1]))
+      wait_until(5, 'the pid line') { File.read(out_path)[/^  - pid (\d+)  #2 pi \/ hangs/] }
+      Process.kill('TERM', -Integer(File.read(out_path)[/^  - pid (\d+)  #2 pi \/ hangs/, 1]))
     end
 
     expect(status.exitstatus).to eq(1), output_report
@@ -281,7 +281,7 @@ RSpec.describe 'agent-council end to end' do
     write_config(%w[hangs hangs])
     reader, writer = IO.pipe
     seen = +''
-    pid_of = ->(n) { seen[/^  - pid (\d+)  ##{n} hangs/, 1] }
+    pid_of = ->(n) { seen[/^  - pid (\d+)  ##{n} pi \/ hangs/, 1] }
 
     status = run_council(started: 2, out: writer) do
       writer.close
@@ -334,10 +334,11 @@ RSpec.describe 'agent-council end to end' do
     status = run_council
 
     expect(status.exitstatus).to eq(0), output_report
-    expect(out.scan(/^  - pid \d+  #[12] done \/ m[12]$/).size).to eq(2), output_report # spawned
-    expect(out.scan(/^  ✓ \d\d:\d\d:\d\d  #[12] done/).size).to eq(2), output_report # progress
-    expect(out).to match(%r{^Consolidation Report \(in [^)]+\):\n  - pid \d+  done / c\n}), output_report
-    reviews_rows = out.scan(/^  ✓   \d\d:\d\d:\d\d  #[12] done \/ m[12]  #{usage_cell}$/)
+    expect(out.scan(/^  - pid \d+  #[12] pi \/ done \/ m[12]$/).size).to eq(2), output_report # spawned
+    expect(out.scan(/^  ✓ \d\d:\d\d:\d\d  #[12] pi \/ done/).size).to eq(2), output_report # progress
+    expect(out).to match(%r{^Consolidation Report \(in [^)]+\):\n  - pid \d+  pi / done / c\n}),
+      output_report
+    reviews_rows = out.scan(/^  ✓   \d\d:\d\d:\d\d  #[12] pi \/ done \/ m[12]  #{usage_cell}$/)
     expect(reviews_rows.size).to eq(2), output_report
     expect(out).to include('--- Reviews complete (2/2 succeeded; 2.4k in (400 cached) / 400 out, $0.04) ---',
       '--- Consolidation complete ---')
@@ -369,7 +370,7 @@ RSpec.describe 'agent-council end to end' do
     write_config(%w[done], consolidator: 'fails')
 
     expect(run_council.exitstatus).to eq(0), output_report
-    expect(out).to match(failed_result('fails / c')), output_report
+    expect(out).to match(failed_result('pi / fails / c')), output_report
     expect(out).to end_with("\n--- Consolidation error ---\n")
     expect(reports('*consolidated*.md')).to be_empty
   end
@@ -426,12 +427,13 @@ RSpec.describe 'agent-council end to end' do
       '--- Consolidation complete ---'
     )
     # The finish line, with its error on a line of its own.
-    expect(out).to match(/^  ✗ \d\d:\d\d:\d\d  #2 fails \/ m2\n      pi exited 1: boom$/), output_report
-    expect(out).to match(failed_result('#2 fails / m2')), output_report
+    expect(out).to match(/^  ✗ \d\d:\d\d:\d\d  #2 pi \/ fails \/ m2\n      pi exited 1: boom$/),
+      output_report
+    expect(out).to match(failed_result('#2 pi / fails / m2')), output_report
     consolidated = File.read(reports('*consolidated*.md').first, encoding: 'UTF-8')
     fields, = AgentCouncil.parse_front_matter(consolidated)
-    expect(fields['sources']).to eq(['#1 done / m1'])
-    expect(consolidated.scan(/^\| #.*$/)).to match([/\A#{source_row('#1 done / m1')}\z/])
+    expect(fields['sources']).to eq(['#1 pi / done / m1'])
+    expect(consolidated.scan(/^\| #.*$/)).to match([/\A#{source_row('#1 pi / done / m1')}\z/])
   end
 
   it 'splits the consolidator\'s report into findings and meta files, recorded in run.json' do
@@ -503,7 +505,7 @@ RSpec.describe 'agent-council end to end' do
     expect(out).to include('#1 pi / done / m1', '#2 claude / anthropic / denied')
     expect(out).to include("Configured Consolidator Agent:\n  claude / anthropic / split")
     warning = 'Warning: Claude Code refused 1 tool call: Bash (make)'
-    expect(out).to match(%r{^  ✓ \S+  #2 anthropic / denied\n      #{Regexp.escape(warning)}$})
+    expect(out).to match(%r{^  ✓ \S+  #2 claude / anthropic / denied\n      #{Regexp.escape(warning)}$})
     expect(reports('reviews/*').map { |path| File.basename(path)[/_\d\d_.*/] })
       .to contain_exactly('_01_pi_done_m1.md', '_02_claude_anthropic_denied.md')
     fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_claude_*').first))
@@ -537,12 +539,14 @@ RSpec.describe 'agent-council end to end' do
     expect(status.exitstatus).to eq(1), output_report
     reason = 'claude exited 1: Reached maximum number of turns (3)'
     warning = 'Claude Code refused 1 tool call: Bash (make)'
-    expect(out).to match(%r{^  ✗ \S+  #2 anthropic / stuck\n      #{Regexp.escape(reason)}\n      Warning: #{
-      Regexp.escape(warning)}$}), output_report
+    expect(out).to match(
+      %r{^  ✗ \S+  #2 claude / anthropic / stuck\n      #{Regexp.escape(reason)}\n      Warning: #{
+        Regexp.escape(warning)}$}
+    ), output_report
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].last.values_at('ok', 'error', 'warnings')).to eq([false, reason, [warning]])
     expect(File.read(File.join(bin_dir, 'consolidation_prompt')))
-      .to include("- #2 anthropic / stuck (harness: claude): #{reason}; warning: #{warning}\n")
+      .to include("- #2 claude / anthropic / stuck: #{reason}; warning: #{warning}\n")
   end
 
   # A fake codex. `codex exec` saves its argv, one argument per line, to
@@ -817,7 +821,7 @@ RSpec.describe 'agent-council end to end' do
       status = run_council(args: ['--consolidate', run_dir])
 
       expect(status.exitstatus).to eq(0), output_report
-      expect(out).to match(/^  ✓   \d\d:\d\d:\d\d  done \/ c  #{usage_cell}$/),
+      expect(out).to match(/^  ✓   \d\d:\d\d:\d\d  pi \/ done \/ c  #{usage_cell}$/),
         output_report
       expect(out).to include('--- Consolidation complete ---')
       expect(out).to include(
@@ -827,7 +831,7 @@ RSpec.describe 'agent-council end to end' do
           "Run this in another terminal to see (sub)process statuses:\nagent-council-ps #{status.pid}\n\n" \
           "Consolidation Report (in #{run_dir}, from 2 reviews):\n"
       )
-      expect(out).to match(%r{from 2 reviews\):\n  - pid \d+  done / c\n}), output_report
+      expect(out).to match(%r{from 2 reviews\):\n  - pid \d+  pi / done / c\n}), output_report
       expect(Dir.glob('agent-council-reports/*/*', base: work_dir)).to eq([run_dir])
       expect(reviews_snapshot).to eq(reviews)
       consolidated = reports('*consolidated*.md')
@@ -840,7 +844,7 @@ RSpec.describe 'agent-council end to end' do
       analyst, = AgentCouncil.parse_front_matter(File.read(reports('reviews/*.md').first, encoding: 'UTF-8'))
       expect(fields['timestamp']).to eq(analyst['timestamp']) # the run's
       expect(fields['consolidated_at']).to be >= fields['timestamp']
-      expect(text).to match(/^#{source_row('#1 done / m1')}$/)
+      expect(text).to match(/^#{source_row('#1 pi / done / m1')}$/)
       expect(leftover_scratch_dirs).to be_empty
     end
 
@@ -892,7 +896,7 @@ RSpec.describe 'agent-council end to end' do
       expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
       expect(out).to include("Consolidation Report (in #{run_dir}, from 1 review):\n")
       expect(File.read(captured_path, encoding: 'UTF-8')).to end_with(
-        "# Agents without a report\n\n- #2 fails / m2 (harness: pi): pi exited 1: boom\n"
+        "# Agents without a report\n\n- #2 pi / fails / m2: pi exited 1: boom\n"
       )
     end
 
@@ -902,7 +906,7 @@ RSpec.describe 'agent-council end to end' do
 
       expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
       expect(File.read(captured_path, encoding: 'UTF-8')).to end_with(
-        "# Agents without a report\n\n- #2 fails / m2 (harness: pi): #{AgentCouncil::MISSING_REPORT_REASON}\n"
+        "# Agents without a report\n\n- #2 pi / fails / m2: #{AgentCouncil::MISSING_REPORT_REASON}\n"
       )
     end
 
@@ -912,7 +916,7 @@ RSpec.describe 'agent-council end to end' do
       status = run_council(args: ['--consolidate', run_dir])
 
       expect(status.exitstatus).to eq(1), output_report
-      expect(out).to match(failed_result('fails / c')), output_report
+      expect(out).to match(failed_result('pi / fails / c')), output_report
       expect(out).to include('--- Consolidation error ---')
       expect(reports('*consolidated*.md')).to be_empty
       consolidations = JSON.parse(File.read(File.join(work_dir, run_dir, 'run.json')))['consolidations']
@@ -939,9 +943,9 @@ RSpec.describe 'agent-council end to end' do
 
     expect(run_council.exitstatus).to eq(1), output_report
     captured = File.read(captured_path, encoding: 'UTF-8')
-    expect(captured).to include('## Report from #1 done / m1')
+    expect(captured).to include('## Report from #1 pi / done / m1')
     expect(captured)
-      .to end_with("# Agents without a report\n\n- #2 fails / m2 (harness: pi): pi exited 1: boom\n")
+      .to end_with("# Agents without a report\n\n- #2 pi / fails / m2: pi exited 1: boom\n")
   end
 
   # Pre-claims every run dir name until run_council's exit deadline, so the
@@ -996,7 +1000,7 @@ RSpec.describe 'agent-council end to end' do
 
     expect(status.exitstatus).to eq(0), output_report
     expect(err).not_to match(/:\d+:in /), output_report # a backtrace line
-    expect(out).to match(/^  ✓   \d\d:\d\d:\d\d  utf8 \/ c  #{usage_cell}$/),
+    expect(out).to match(/^  ✓   \d\d:\d\d:\d\d  pi \/ utf8 \/ c  #{usage_cell}$/),
       output_report
     expect(out).to include('Reviews (in ', '2/2 succeeded')
     consolidated = reports('*consolidated*.md')
@@ -1037,7 +1041,7 @@ RSpec.describe 'agent-council end to end' do
     expect_quiet_interrupt
     # The signal may arrive before or after the consolidator's pid line.
     heading = %r{\nConsolidation Report \(in agent-council-reports/[^)]+\):\n}
-    expect(out).to match(/#{heading}(  - pid \d+  dies \/ c\n)?\z/), output_report
+    expect(out).to match(/#{heading}(  - pid \d+  pi \/ dies \/ c\n)?\z/), output_report
     expect(reports('reviews/*.md').size).to eq(1)
     expect(leftover_scratch_dirs).to be_empty
     expect_agents_terminated(1)

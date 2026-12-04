@@ -1254,8 +1254,10 @@ RSpec.describe AgentCouncil do
       claude = pi.merge('harness' => 'claude')
       names = [[pi, 1], [claude, 2]].map { |entry, i| described_class.report_filename('p', entry, index: i) }
       expect(names).to eq(%w[p_01_pi_anthropic_claude-opus-5-5.md p_02_claude_anthropic_claude-opus-5-5.md])
-      labels = [1, 2].map { |index| described_class.agent_label('anthropic', 'claude-opus-5-5', index) }
-      expect(labels).to eq(['#1 anthropic / claude-opus-5-5', '#2 anthropic / claude-opus-5-5'])
+      labels = [['pi', 1], ['claude', 2]].map do |harness, index|
+        described_class.agent_label(harness, 'anthropic', 'claude-opus-5-5', index)
+      end
+      expect(labels).to eq(['#1 pi / anthropic / claude-opus-5-5', '#2 claude / anthropic / claude-opus-5-5'])
     end
 
     it 'carries the full timestamp and query slug, then harness/provider/model' do
@@ -1308,7 +1310,7 @@ RSpec.describe AgentCouncil do
           "---\nprovider: zai\nmodel: glm-5.3\n---\n\nbody A")
 
         reports = described_class.collect_reports(dir).map { |label, body, _fields| [label, body] }
-        expect(reports).to eq([['openai-codex / gpt-5.4', 'body B'], ['zai / glm-5.3', 'body A']])
+        expect(reports).to eq([['pi / openai-codex / gpt-5.4', 'body B'], ['pi / zai / glm-5.3', 'body A']])
       end
     end
 
@@ -1324,7 +1326,7 @@ RSpec.describe AgentCouncil do
         dir = File.join(tmp, 'runs [old] {x}*?')
         Dir.mkdir(dir)
         File.write(File.join(dir, 'a.md'), "---\nprovider: zai\nmodel: glm-5.3\n---\n\nbody")
-        expect(described_class.collect_reports(dir).map(&:first)).to eq(['zai / glm-5.3'])
+        expect(described_class.collect_reports(dir).map(&:first)).to eq(['pi / zai / glm-5.3'])
       end
     end
 
@@ -1343,7 +1345,7 @@ RSpec.describe AgentCouncil do
           "---\nprovider: zai\nmodel: glm-5.3\nagent_index: 2\n---\n\nbody B")
 
         reports = described_class.collect_reports(dir).map { |label, body, _fields| [label, body] }
-        expect(reports).to eq([['#1 zai / glm-5.3', 'body A'], ['#2 zai / glm-5.3', 'body B']])
+        expect(reports).to eq([['#1 pi / zai / glm-5.3', 'body A'], ['#2 pi / zai / glm-5.3', 'body B']])
       end
     end
 
@@ -1802,7 +1804,7 @@ RSpec.describe AgentCouncil do
       Dir.mktmpdir do |dir|
         result = described_class.run_consolidation(zai,
           'prompt', dir, 'prefix')
-        expect(result[0]).to eq('zai / glm-5.3')
+        expect(result[0]).to eq('pi / zai / glm-5.3')
         expect(result[1]).to be(false)
         expect(result[2]).to include('no reports found')
       end
@@ -1819,7 +1821,8 @@ RSpec.describe AgentCouncil do
 
         result = described_class.run_consolidation(zai,
           'prompt', dir, 'prefix')
-        expect(result).to eq(['zai / glm-5.3', false, 'ArgumentError: invalid byte sequence', nil, nil, []])
+        expect(result)
+          .to eq(['pi / zai / glm-5.3', false, 'ArgumentError: invalid byte sequence', nil, nil, []])
       end
     end
 
@@ -1836,7 +1839,7 @@ RSpec.describe AgentCouncil do
           filename:, meta:, header: nil, pool: nil|
           captured = { run_dir: run_dir, filename: filename, meta: meta, header: header }
           File.write(File.join(run_dir, filename), 'consolidated body')
-          ['zai / glm-5.3', true, filename, nil, []]
+          ['pi / zai / glm-5.3', true, filename, nil, []]
         end
 
         label = ok = nil
@@ -1849,7 +1852,7 @@ RSpec.describe AgentCouncil do
             analyst_runs: [{ 'provider' => 'openai', 'model' => 'gpt-x', 'duration_seconds' => 65 }])
         end.to output(/Not splitting/).to_stderr # the stubbed report has no marker
         expect(ok).to be(true)
-        expect(label).to eq('zai / glm-5.3')
+        expect(label).to eq('pi / zai / glm-5.3')
         expect(captured[:run_dir]).to eq(dir)
         # written to the meta name, which keeps it taken, then renamed as it can't be split
         expect(captured[:filename]).to eq('prefix_consolidated_pi_zai_glm-5.3_meta.md')
@@ -1876,7 +1879,7 @@ RSpec.describe AgentCouncil do
 
           | Source | Duration | Input | Cached | Output | Est. Cost |
           | :----- | -------: | ----: | -----: | -----: | --------: |
-          | openai / gpt-x | 00:01:05 | - | - | - | - |
+          | pi / openai / gpt-x | 00:01:05 | - | - | - | - |
         HEADER
         expect(File.read(File.join(dir, 'prefix_consolidated_pi_zai_glm-5.3.md'))).to eq('consolidated body')
         expect(Dir.exist?(File.join(dir, 'consolidated'))).to be(false)
@@ -1961,12 +1964,10 @@ RSpec.describe AgentCouncil do
     end
   end
 
-  describe '.full_label' do
-    it 'gives agent number, harness, provider, and model, defaulting the harness' do
-      expect(described_class.full_label('agent_index' => 2, 'harness' => 'h', 'provider' => 'p',
-        'model' => 'm'))
-        .to eq('#2 h / p / m')
-      expect(described_class.full_label('provider' => 'p', 'model' => 'm')).to eq('pi / p / m')
+  describe '.agent_label' do
+    it 'formats harness, provider, and model, with an optional agent number' do
+      expect(described_class.agent_label('h', 'p', 'm', 2)).to eq('#2 h / p / m')
+      expect(described_class.agent_label('pi', 'p', 'm')).to eq('pi / p / m')
     end
   end
 
@@ -2164,33 +2165,25 @@ RSpec.describe AgentCouncil do
 
   describe '.consolidation_prompt' do
     it 'assembles the template, the original prompt, and labeled reports' do
-      reports = [['openai-codex / gpt-5.4', 'findings A'], ['zai / glm-5.3', 'findings B']]
+      reports = [['#1 pi / openai-codex / gpt-5.4', 'findings A'], ['#2 other / zai / glm-5.3', 'findings B']]
       text = described_class.consolidation_prompt('THE QUESTION', reports)
       expect(text).to include('THE QUESTION')
-      expect(text).to include('## Report from openai-codex / gpt-5.4', 'findings A')
-      expect(text).to include('## Report from zai / glm-5.3', 'findings B')
+      expect(text).to include("## Report from #1 pi / openai-codex / gpt-5.4\n\nfindings A")
+      expect(text).to include("## Report from #2 other / zai / glm-5.3\n\nfindings B")
       expect(text).to match(/consolidat/i) # the instructions template
     end
 
-    it "states each report's harness, defaulting to the current one" do
-      reports = [['#1 zai / glm-5.3', 'findings A', { 'harness' => 'other' }],
-        ['#2 openai / gpt-x', 'findings B', {}]]
-      text = described_class.consolidation_prompt('THE QUESTION', reports)
-      expect(text).to include("## Report from #1 zai / glm-5.3\n\nHarness: other\n\nfindings A")
-      expect(text).to include("## Report from #2 openai / gpt-x\n\nHarness: pi\n\nfindings B")
-    end
-
     it 'lists failed agents, with their reasons, after the reports' do
-      reports = [['#1 zai / glm-5.3', 'findings A']]
-      failures = [['#2 openai / gpt-x', "pi exited 1: rate\nlimited", 'pi']]
+      reports = [['#1 pi / zai / glm-5.3', 'findings A']]
+      failures = [['#2 pi / openai / gpt-x', "pi exited 1: rate\nlimited"]]
       text = described_class.consolidation_prompt('THE QUESTION', reports, failures)
       expect(text).to end_with(
-        "# Agents without a report\n\n- #2 openai / gpt-x (harness: pi): pi exited 1: rate limited\n"
+        "# Agents without a report\n\n- #2 pi / openai / gpt-x: pi exited 1: rate limited\n"
       )
     end
 
     it 'says none failed when there are no failures' do
-      text = described_class.consolidation_prompt('THE QUESTION', [['#1 zai / glm-5.3', 'findings A']])
+      text = described_class.consolidation_prompt('THE QUESTION', [['#1 pi / zai / glm-5.3', 'findings A']])
       expect(text).to end_with("# Agents without a report\n\nNone.\n")
     end
   end
@@ -2281,20 +2274,20 @@ RSpec.describe AgentCouncil do
     it 'lists configured agents without a report, labeled as reports are' do
       zai = { 'provider' => 'zai', 'model' => 'glm-5.3' }
       config = { 'agents' => [zai, zai, { 'provider' => 'openai', 'model' => 'gpt-x' }] }
-      reports = [['#2 zai / glm-5.3', 'body', {}]]
+      reports = [['#2 pi / zai / glm-5.3', 'body', {}]]
       expect(described_class.missing_agents(config, reports).map(&:first))
-        .to eq(['#1 zai / glm-5.3', '#3 openai / gpt-x'])
+        .to eq(['#1 pi / zai / glm-5.3', '#3 pi / openai / gpt-x'])
       expect(described_class.missing_agents(config, reports).first[1]).to include('reason not recorded')
     end
 
-    it "gives an agent's harness, and the error and warnings run.json records for its failure" do
+    it "gives an agent's label, and the error and warnings run.json records for its failure" do
       claude = { 'harness' => 'claude', 'provider' => 'anthropic', 'model' => 'm' }
       config = { 'agents' => [{ 'provider' => 'zai', 'model' => 'glm-5.3' }, claude] }
       runs = [{ 'agent_index' => 2, 'harness' => 'claude', 'provider' => 'anthropic', 'model' => 'm',
                 'ok' => false, 'error' => 'claude exited 1: out of turns', 'warnings' => ['refused make'] }]
       expect(described_class.missing_agents(config, [], runs)).to eq(
-        [['#1 zai / glm-5.3', described_class::MISSING_REPORT_REASON, 'pi'],
-          ['#2 anthropic / m', 'claude exited 1: out of turns; warning: refused make', 'claude']]
+        [['#1 pi / zai / glm-5.3', described_class::MISSING_REPORT_REASON],
+          ['#2 claude / anthropic / m', 'claude exited 1: out of turns; warning: refused make']]
       )
     end
 
@@ -2312,7 +2305,7 @@ RSpec.describe AgentCouncil do
 
     it 'is empty when every configured agent has a report' do
       config = { 'agents' => [{ 'provider' => 'zai', 'model' => 'glm-5.3' }] }
-      expect(described_class.missing_agents(config, [['#1 zai / glm-5.3', 'body', {}]])).to eq([])
+      expect(described_class.missing_agents(config, [['#1 pi / zai / glm-5.3', 'body', {}]])).to eq([])
     end
 
     it 'is empty when the config copy lists no agents' do
@@ -2321,7 +2314,7 @@ RSpec.describe AgentCouncil do
 
     it 'lists an agent whose harness is unknown, since labeling it needs no harness' do
       config = { 'agents' => [{ 'harness' => 'nope', 'provider' => 'zai', 'model' => 'glm-5.3' }] }
-      expect(described_class.missing_agents(config, []).map(&:first)).to eq(['#1 zai / glm-5.3'])
+      expect(described_class.missing_agents(config, []).map(&:first)).to eq(['#1 nope / zai / glm-5.3'])
     end
   end
 end

@@ -205,8 +205,8 @@ an agent is doing](#seeing-what-an-agent-is-doing)):
 
 ```
 Started Agents:
-  - pid 48211  #1 deepseek / deepseek-flash
-  - pid 48212  #2 deepseek / deepseek-flash
+  - pid 48211  #1 pi / deepseek / deepseek-flash
+  - pid 48212  #2 pi / deepseek / deepseek-flash
 ```
 
 Each agent leads a process group with that ID, so this stops agent #2,
