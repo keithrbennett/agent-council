@@ -1,0 +1,14 @@
+{"type":"session.mcp_servers_loaded","data":{"servers":[{"name":"github-mcp-server","status":"connected","source":"builtin","transport":"http"}]},"id":"evt-1","timestamp":"2026-12-05T14:28:12.063Z","ephemeral":true}
+{"type":"session.tools_updated","data":{"model":"gpt-5.3-codex"},"id":"evt-2","timestamp":"2026-12-05T14:28:13.395Z","ephemeral":true}
+{"type":"user.message","data":{"content":"Check Gemfile first line.","delivery":"idle"},"id":"evt-3","timestamp":"2026-12-05T14:28:13.398Z"}
+{"type":"assistant.turn_start","data":{"turnId":"0"},"id":"evt-4","timestamp":"2026-12-05T14:28:13.442Z"}
+{"type":"assistant.message","data":{"messageId":"msg-1","model":"gpt-5.3-codex","content":"I'll check Gemfile now.","toolRequests":[{"toolCallId":"call_1","name":"view","arguments":{"path":"/repo/Gemfile","view_range":[1,1]},"type":"function"}],"turnId":"0","phase":"commentary","outputTokens":42},"id":"evt-5","timestamp":"2026-12-05T14:28:16.448Z"}
+{"type":"tool.execution_start","data":{"toolCallId":"call_1","toolName":"view","arguments":{"path":"/repo/Gemfile","view_range":[1,1]},"model":"gpt-5.3-codex","turnId":"0"},"id":"evt-6","timestamp":"2026-12-05T14:28:16.450Z"}
+{"type":"tool.execution_complete","data":{"toolCallId":"call_1","model":"gpt-5.3-codex","turnId":"0","success":true,"result":{"content":"1. # frozen_string_literal: true"}},"id":"evt-7","timestamp":"2026-12-05T14:28:16.487Z"}
+{"type":"assistant.turn_end","data":{"turnId":"0"},"id":"evt-8","timestamp":"2026-12-05T14:28:16.489Z"}
+{"type":"assistant.turn_start","data":{"turnId":"1"},"id":"evt-9","timestamp":"2026-12-05T14:28:16.490Z"}
+{"type":"assistant.message_delta","data":{"messageId":"msg-2","deltaContent":"The first line is `# frozen_string_literal: true`."},"id":"evt-10","timestamp":"2026-12-05T14:28:17.690Z","ephemeral":true}
+{"type":"assistant.message","data":{"messageId":"msg-2","model":"gpt-5.3-codex","content":"The first line is `# frozen_string_literal: true`.","toolRequests":[],"turnId":"1","phase":"final_answer","outputTokens":28},"id":"evt-11","timestamp":"2026-12-05T14:28:18.014Z"}
+{"type":"assistant.turn_end","data":{"turnId":"1"},"id":"evt-12","timestamp":"2026-12-05T14:28:18.015Z"}
+{"type":"assistant.idle","data":{},"id":"evt-13","timestamp":"2026-12-05T14:28:18.018Z","ephemeral":true}
+{"type":"result","timestamp":"2026-12-05T14:28:18.035Z","sessionId":"sess-1","exitCode":0,"usage":{"premiumRequests":1,"totalApiDurationMs":4485,"sessionDurationMs":9821,"codeChanges":{"linesAdded":0,"linesRemoved":0,"filesModified":[]}}}

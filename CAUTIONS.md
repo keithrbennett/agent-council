@@ -1,7 +1,7 @@
 # Cautions and Disclaimers
 
 `agent-council` is a thin process orchestrator. It invokes third-party AI
-coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, and any
+coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, and any
 harness added in the future) concurrently in your working directory,
 running as your user account, and collects their final text responses.
 
@@ -41,7 +41,7 @@ untrusted repositories, or pay-per-token accounts.
   documentation and test upgrades in a safe environment.
 - **Read-only rules are advisory, not enforced.** The scaffolding
   appended to each agent's system prompt (or prepended to the user
-  message for Antigravity, which has no system-prompt flag) tells agents
+  message for Antigravity and Copilot, which have no system-prompt flag) tells agents
   not to modify files, git state, configuration, or remote services. Those are
   instructions to an LLM, which a model can ignore, misinterpret, or be
   prompt-injected into violating. Every harness retains a shell tool
@@ -117,8 +117,9 @@ credentials or data you are unwilling to expose.
   in your actual working directory, not an isolated copy. Even if agents
   follow the read-only instructions, harnesses themselves may write files
   outside `$TMPDIR` — such as harness logs, Claude Code auto memory,
-  `.opencode/.gitignore`, or Antigravity's persisted conversation
-  databases under `~/.gemini/antigravity-cli/conversations/`.
+  `.opencode/.gitignore`, Antigravity's persisted conversation
+  databases under `~/.gemini/antigravity-cli/conversations/`, or
+  Copilot's persisted session state under `~/.copilot/session-state/`.
 - **Imperfect cleanup on interruption.** Sending a second Ctrl-C,
   killing `agent-council` with `SIGKILL`, or stopping a harness that does
   not terminate its own child processes on `SIGTERM` (observed with
@@ -200,15 +201,18 @@ of magnitude or more — for all of the reasons below.
 
 - **Subscriptions and flat-rate plans.** On a subscription or plan (a
   Claude Code login, a Codex ChatGPT login, a Google AI Antigravity
-  subscription, or a plan-based provider such
+  subscription, a GitHub Copilot plan, or a plan-based provider such
   as `opencode-go`), dollar figures are notional estimates calculated at
   pay-per-token API list prices. Your extra cash charge for a run may be
-  `$0`, while the run burns opaque plan limits or rate-limit windows that
-  dollar estimates do not measure.
+  `$0`, while the run burns opaque plan limits, AI credits / premium
+  requests, or rate-limit windows that dollar estimates do not measure.
 - **Stale, incomplete, or mismatched price tables.** `pi`, OpenCode, and
   OhMyPi price usage from their own bundled model catalogs, Claude Code prices
-  at Anthropic's API list prices, and Codex and Antigravity report no
-  price at all.
+  at Anthropic's API list prices, Codex and Antigravity report no
+  price at all, and GitHub Copilot CLI's JSONL stream reports neither
+  input/cache token counts nor USD cost (only AI-credit/premium-request
+  counts and per-message `outputTokens`, so `agent-council` records no
+  token usage or cost for `copilot` agents).
   Bundled price tables go stale whenever providers adjust rates, and they
   commonly miss:
   - **Long-context tiered pricing** (surcharges once a request exceeds a
@@ -245,8 +249,8 @@ of magnitude or more — for all of the reasons below.
 - **Partial and separated totals.**
   - When a run mixes priced and unpriced agents (such as Codex alongside
     `pi`), `total_usage` in `run.json` omits `cost` and the console
-    summary prints only the partial sum (`for the K of M agents with a
-    known cost`). Do not mistake that partial sum for the run's total
+    summary prints only the partial sum (`for the K of M agents having an
+    estimated cost`). Do not mistake that partial sum for the run's total
     cost.
   - The `Reviews complete` summary covers **only the review analysts**;
     the consolidator's estimated cost is printed separately below it, and

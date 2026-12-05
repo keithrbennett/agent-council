@@ -250,8 +250,8 @@ module AgentCouncil
   # The harness's warnings about an agent: what the harness kept it
   # from doing, or errors it hit without failing (see
   # ClaudeCodeHarness.warnings, CodexHarness.warnings,
-  # OpenCodeHarness.warnings, AntigravityHarness.warnings, and
-  # OmpHarness.warnings), which a report
+  # OpenCodeHarness.warnings, AntigravityHarness.warnings,
+  # OmpHarness.warnings, and CopilotHarness.warnings), which a report
   # may lack, or which may be why the agent failed. Advisory only: failing to read them must not
   # fail an agent whose report is saved, so that becomes a warning too.
   # Each is a plain_line, so wherever it goes (console, report, run.json,
@@ -833,7 +833,7 @@ module AgentCouncil
     cost, cost_runs = known_cost(usages)
     return text if sum.key?('cost') || cost.nil? || !cost.positive?
 
-    "#{text}; #{format_cost(cost)} for the #{cost_runs} of #{usages.size} agents with a known cost"
+    "#{text}; #{format_cost(cost)} for the #{cost_runs} of #{usages.size} agents having an estimated cost"
   end
 
   # East Asian wide and fullwidth characters (CJK, Hangul, fullwidth forms,

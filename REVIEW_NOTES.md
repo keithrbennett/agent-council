@@ -151,6 +151,39 @@ step, as Claude Code's project settings do. The README states this.
   `--append-system-prompt` for the shared scaffolding replaces any
   discovered user/project `APPEND_SYSTEM.md` file.
 
+## Accepted risk: GitHub Copilot (`copilot`) scaffolding, permissions, sessions, and usage
+
+- **Scaffolding is prepended to the user prompt.** `copilot` has no
+  `--append-system-prompt` flag (and `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`
+  did not load a scratch `AGENTS.md` in live testing with 1.0.67), so
+  `CopilotHarness.stdin_data` prepends `Harnesses.scaffold_text` to the
+  prompt piped on stdin, as `AntigravityHarness` does.
+- **`--allow-tool=shell` and `--deny-tool=write`; MCP and URLs stay
+  governed by `copilot`.** `--allow-tool=shell` pre-approves shell
+  commands for read-only investigation (matching `ClaudeCodeHarness`'s
+  `Bash` allowlist; otherwise non-interactive `copilot` refuses most
+  `bash` commands), while `--deny-tool=write` blocks built-in
+  file-creating/editing tools (such as `apply_patch`, `create`, and
+  `edit`) and takes precedence over allow rules (even
+  `COPILOT_ALLOW_ALL=true`). `CopilotHarness` passes neither
+  `--allow-all` nor `--allow-all-tools`, so MCP tools and URL fetches
+  stay governed by `copilot`'s defaults and the user's config, and any
+  refused tool call is surfaced by `CopilotHarness.warnings`. Built-in
+  (`github-mcp-server`) and user-configured MCP servers remain available
+  per the user's `copilot` config, as do other built-in tools (such as
+  `task` subagents or `sql` / `session_store_sql` in newer Copilot CLI
+  releases) unless restricted in the user's `copilot` config.
+- **Sessions are persisted.** Like `agy`, `copilot` 1.0.67 has no
+  ephemeral/no-session flag, so runs leave session state under
+  `~/.copilot/session-state/`. `--no-remote-export` prevents exporting
+  local analysis sessions to GitHub web/mobile.
+- **No token usage or USD cost is recorded.** `copilot --output-format json`
+  emits only `premiumRequests` and durations on `result.usage` and
+  `outputTokens` on `assistant.message`, with no input or cache token
+  counts and no USD cost. `CopilotHarness.usage` returns `nil` rather
+  than reporting misleading `0 in` figures or skewing mixed-harness
+  totals.
+
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 
 The harness sets `OPENCODE_CONFIG_CONTENT` for its own settings rather

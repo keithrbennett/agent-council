@@ -15,8 +15,8 @@ module AgentCouncil
   # the grace period for the workers to finish, and SIGKILLs agents still
   # running. The commands an agent's shell tool started run in process
   # groups of their own, which these signals don't reach; pi, Claude
-  # Code, Codex, and Antigravity stop them on SIGTERM (OhMyPi is not yet
-  # observed), but OpenCode doesn't, and an
+  # Code, Codex, and Antigravity stop them on SIGTERM (OhMyPi and Copilot
+  # are not yet observed), but OpenCode doesn't, and an
   # agent that is SIGKILLed can't, so they may keep running. A second
   # trapped signal other than HUP SIGKILLs them at once. Any HUP after the first signal is
   # ignored: a closing terminal can deliver two at once (one forwarded by the

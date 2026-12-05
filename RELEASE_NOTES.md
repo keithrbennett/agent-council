@@ -2,7 +2,30 @@
 
 ## Unreleased
 
-_No entries yet._
+- **A seventh harness: GitHub Copilot CLI (`harness: copilot`).** Agents
+  (and the consolidator) can now run under the
+  [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
+  `copilot` command (tested with 1.0.67), using whatever GitHub Copilot
+  subscription, enterprise host, or BYOK provider your `copilot` setup
+  uses. `provider` is label-only and `model` is passed to `--model`
+  (including `auto`). Runs invoke `copilot --output-format json
+  --no-auto-update --no-color --no-ask-user --no-remote-export
+  --allow-tool=shell --deny-tool=write --model MODEL` with the shared
+  read-only scaffolding prepended to the prompt piped on stdin
+  (`Harness.stdin_data`). `--allow-tool=shell` pre-approves shell
+  commands for read-only investigation (matching Claude Code's `Bash`
+  allowlist), while `--deny-tool=write` blocks built-in file-editing
+  tools (even if `COPILOT_ALLOW_ALL=true` is set); MCP and URL
+  permissions stay governed by `copilot`'s config, and refused tool
+  calls (`tool.execution_complete` with `error.code == "denied"`)
+  surface as warnings with their target command or path. Because `copilot`'s JSONL stream omits input/cache token
+  counts and USD cost, `CopilotHarness.usage` returns `nil`; like `agy`,
+  `copilot` has no ephemeral flag and saves session state under
+  `~/.copilot/session-state/`.
+- **Clarified partial cost summary wording.** The `Reviews complete`
+  summary now prints `for the K of M agents having an estimated cost`
+  (instead of `with a known cost`) when only some analysts report a
+  cost estimate, matching the `Est. Cost` table header.
 
 ## 0.6.0 (2026-12-05)
 

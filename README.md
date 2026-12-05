@@ -18,7 +18,10 @@ however your `codex` login is; or
 (`agy`), billed however your `agy` login is (Google AI subscription,
 Gemini API key, or Vertex AI); or
 [OhMyPi](https://github.com/can1357/oh-my-pi) (`omp`), likewise for any
-provider's models. The agents can use any mix of
+provider's models; or
+[GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
+(`copilot`), billed however your `copilot` login is (GitHub Copilot plan
+or BYOK provider). The agents can use any mix of
 harnesses, providers, and models, including the same model more than
 once, or under each harness.
 
@@ -155,7 +158,7 @@ in detail.
    [`pi` CLI](https://github.com/earendil-works/pi) (`pi --version`). See
    [Prerequisites](#prerequisites), or [INSTALL.md](INSTALL.md) if you
    need to install Ruby too. These steps run every agent under pi; to
-   run agents under OpenCode, Claude Code, Codex, Antigravity, or OhMyPi as well, or instead (then
+   run agents under OpenCode, Claude Code, Codex, Antigravity, OhMyPi, or GitHub Copilot as well, or instead (then
    without pi), see [Choosing a harness](#choosing-a-harness).
 2. **Set up credentials for at least one provider in pi** (see
    [pi's documentation][pi-docs]), then list the models available to pi
@@ -258,9 +261,14 @@ consolidator, see
   - for OhMyPi: the [`omp` CLI](https://github.com/can1357/oh-my-pi)
     (`omp --version`; tested with 19.1.1, and earlier versions may lack
     flags agent-council passes), with credentials for at least one
-    provider (`omp login` or provider API key environment variables).
+    provider (`omp login` or provider API key environment variables);
+  - for GitHub Copilot: the [`copilot` CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
+    (`copilot --version`; tested with 1.0.67, and earlier versions may lack
+    flags agent-council passes), authenticated with `copilot login` (or
+    `COPILOT_GITHUB_TOKEN` / `GH_TOKEN`, or a BYOK provider via
+    `COPILOT_PROVIDER_BASE_URL`).
 
-  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, and `omp` executables found on its
+  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, and `copilot` executables found on its
   `PATH`, not your shell's aliases or functions of those names. If yours
   add something, such as an environment variable or a directory on
   `PATH`, set it in the environment you run agent-council from (for
@@ -272,7 +280,7 @@ consolidator, see
   ([INSTALL.md](INSTALL.md) has the steps). Windows drives are reachable
   at `/mnt/c/...`, but file access there is much slower than in the Linux
   filesystem (e.g. `~/projects`). Set up pi's provider credentials (and
-  log in to OpenCode, Claude Code, Codex, Antigravity, or OhMyPi) inside WSL too; WSL doesn't share them
+  log in to OpenCode, Claude Code, Codex, Antigravity, OhMyPi, or GitHub Copilot) inside WSL too; WSL doesn't share them
   with Windows.
 
 ## Installation
@@ -369,6 +377,11 @@ omp models openai-codex          # only one provider's
 - **OhMyPi.** `omp models` lists models grouped under their provider
   name (e.g. `openai-codex` and `gpt-5.6-luna`). An entry's `provider`
   and `model` are joined as `provider/model` for `omp --model`.
+- **GitHub Copilot.** `model` is any model name `copilot --model` accepts
+  (such as `gpt-5.3-codex` or `claude-sonnet-4.6`), or `auto` to let
+  Copilot pick automatically; run `/model` in an interactive `copilot`
+  session to see the models available to your account. `provider` is
+  label-only (e.g. `github-copilot`).
 
 Edit the config to choose the ensemble. The config is the optional second
 argument; if omitted, `./agent-council.yml` in the current directory is used
@@ -404,7 +417,7 @@ agent, and the consolidator, needs nonblank string `harness`,
 `provider`, and `model` values (quote any value YAML would read as
 something else, such as a number, a date, or `yes`). None has a default;
 a 0.1.0 config needs `harness: pi` added to each entry. `harness` names
-the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, or `omp`; an unknown name is
+the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot`; an unknown name is
 rejected at startup (with `--consolidate`, only the consolidator's,
 since no analysts run). Other keys are ignored. A config error lists
 every bad entry, named as in `'agents' entry #2` or `'consolidator'`,
@@ -412,9 +425,9 @@ with every problem it has.
 
 More samples are in [`examples/configs/`](examples/configs/), which is
 included in the installed gem; `mixed-harness.yml` mixes pi, Claude
-Code, Codex, OpenCode, Antigravity, and OhMyPi agents, `antigravity.yml`
-shows an Antigravity-only council, and `omp.yml` shows an OhMyPi-only
-council. For scripts and agents,
+Code, Codex, OpenCode, Antigravity, OhMyPi, and GitHub Copilot agents, `antigravity.yml`
+shows an Antigravity-only council, `omp.yml` shows an OhMyPi-only
+council, and `copilot.yml` shows a Copilot-only council. For scripts and agents,
 [`pi-models`](#occasional-utility-pi-models) lists the models in
 machine-readable forms.
 
@@ -517,7 +530,7 @@ agents:
   plan if you are logged in with one, or to an API key. Codex reports
   tokens but no price, so a Codex agent's cost is blank, and the run's
   total has no cost; the console summary gives the other analysts'
-  known cost, labeled as such, and `run.json` records it as
+  estimated cost, labeled as such, and `run.json` records it as
   `known_cost`.
 - **Context and sandbox.** Each agent runs as an interactive session
   started in your project would: your Codex `config.toml` applies,
@@ -596,7 +609,7 @@ agents:
 - **No session history.** Each agent's session goes to a database in
   its scratch directory (`OPENCODE_DB`), deleted afterward, so it isn't
   added to your history (pi, OhMyPi, Claude Code, and Codex save no session
-  either; Antigravity is the exception).
+  either; Antigravity and Copilot are the exceptions).
   Snapshots (OpenCode's undo) are turned off, so a run doesn't copy the
   project's files, untracked ones included, into OpenCode's data
   directory. OpenCode still writes its logs there.
@@ -710,6 +723,49 @@ agents:
   provider safety checks) fail closed in `-p` mode and `agent-council`
   reports those refusals as warnings (explicit `deny` rules are ordinary
   tool errors).
+
+An entry with `harness: copilot` runs under the
+[GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
+(`copilot`), using your own `copilot` login, MCP servers, and config:
+
+```yaml
+agents:
+  - harness: copilot
+    provider: github-copilot
+    model: gpt-5.3-codex
+  - harness: copilot
+    provider: github-copilot
+    model: claude-sonnet-4.6
+```
+
+- **Provider and model.** `provider` only labels the agent (as with
+  Claude Code, Codex, and Antigravity). `model` is passed to `--model`
+  (`auto` lets Copilot pick automatically; check `/model` in an
+  interactive `copilot` session for available names).
+- **Authentication and billing.** Left to `copilot`: an agent uses
+  whatever GitHub Copilot plan, enterprise host, or BYOK provider
+  `copilot` would at your terminal. `copilot --output-format json` does
+  not report input/cache token counts or USD cost (only AI-credit /
+  premium-request counts and per-message `outputTokens`), so
+  `agent-council` records no token usage or cost for `copilot` agents.
+- **Tools, permissions, and context.** `agent-council` passes
+  `--allow-tool=shell` (pre-approving shell commands for read-only
+  investigation, matching Claude Code's `Bash` allowlist),
+  `--deny-tool=write` (withholding built-in file-creating and
+  file-editing tools such as `apply_patch`, `create`, and `edit`; denial
+  rules take precedence over allow rules, even `COPILOT_ALLOW_ALL=true`),
+  `--no-auto-update`, `--no-color`, `--no-ask-user`, and
+  `--no-remote-export`. It does not pass `--allow-all` or
+  `--allow-all-tools`: MCP tools and URL fetches stay governed by your
+  `copilot` config, and any refused tool call is surfaced as a warning
+  (with its target command/path when present). Repository custom
+  instructions, skills, hooks, plugins, and MCP servers (including
+  built-in `github-mcp-server`) load per your `copilot` config.
+- **Scaffolding.** `copilot` has no `--append-system-prompt` flag, so
+  the shared read-only scaffolding is prepended to the prompt piped on
+  stdin (as for Antigravity).
+- **Sessions.** Like `agy`, `copilot` has no ephemeral flag and saves
+  session state under `~/.copilot/session-state/`.
 
 ## Running
 
@@ -921,7 +977,7 @@ already written:
 - Running agents, the consolidator included, get SIGTERM (pi, Claude
   Code, Codex, and Antigravity then also stop the commands they started; OpenCode
   doesn't, and didn't exit within the 5 seconds in a check with 1.19.6;
-  OhMyPi's behavior is not yet observed)
+  OhMyPi's and Copilot's behavior is not yet observed)
   and a shared 5 seconds to exit before
   they are killed. A killed agent can't stop the commands it started, so
   those may keep running.
@@ -1103,7 +1159,7 @@ agent-council-reports/
   `<agent-number>`, and, if the report was split, ends in `_findings` or `_meta` before `.md`); `<hh-mm-ss>` includes the run dir's suffix, if any,
   and `<provider>` and `<model>` are sanitized like the query slug below,
   but keep their case. `<harness>` is the agent's (or consolidator's)
-  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, or `omp` (see
+  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot` (see
   [Choosing a harness](#choosing-a-harness)).
   `<agent-number>` is the agent's 1-based position in the config's
   `agents` list (`01`, `02`, ...), so every report has a unique name even
@@ -1142,15 +1198,15 @@ agent-council-reports/
   file, which has the front matter. Any entry the harness warned about
   (such as a Claude Code agent with refused tool calls) also has
   `warnings`, a list of messages. The file also has `total_usage`, the
-  entries' summed usage, whose `cost` is included only if every summed
+  entries' summed usage (`null` when no entry reported usage), whose `cost` is included only if every summed
   entry's cost is known; `total_usage_runs`, how many entries reported
   usage (and so are in the total); and, always, `known_cost` and
   `known_cost_runs`, the summed cost of the entries whose cost is known
   and how many they are (`null` and 0 when none is), which differs from
   `total_usage`'s `cost` in a run that mixes priced agents with ones
   such as Codex agents, which have no cost. The console summary gives
-  the analysts' known cost the same way, as "$1.00 for the 2 of 3
-  agents with a known cost"; `known_cost` also covers consolidations.
+  the analysts' estimated cost the same way, as "$1.00 for the 2 of 3
+  agents having an estimated cost"; `known_cost` also covers consolidations.
   Failed agents are included, since their
   tokens were spent, but a Claude Code agent that ends without its final
   `result` event (e.g. because its `claude` was killed) reports no usage,
@@ -1167,7 +1223,8 @@ agent-council-reports/
   their own price tables, so models missing from them have no cost; OpenCode
   uses its own model catalog; Claude Code prices usage
   at Anthropic's API list prices; Codex and Antigravity price nothing,
-  so Codex and Antigravity agents have no cost), recorded as the harness reports it,
+  and Copilot's JSONL stream reports neither input/cache tokens nor USD
+  cost, so Codex, Antigravity, and Copilot agents have no cost), recorded as the harness reports it,
   only rounded to six decimal places. It is an estimate, not what you're
   billed; see [How far to trust the cost](#how-far-to-trust-the-cost).
   `usage` is `null` when the provider reports no usage. OpenCode and
@@ -1203,7 +1260,7 @@ agent-council-reports/
 - The copied prompt, config, and report-format addendum keep an analyst's
   inputs recoverable after the fact. The harness and
   agent-council versions, the scaffolding text (appended to the harness's
-  system prompt, or prepended to the user message for Antigravity), and the
+  system prompt, or prepended to the user message for Antigravity and Copilot), and the
   consolidation template are not recorded.
 - The prompt and config copies keep their own file names (e.g.
   `single.yml`), so the prompt, the config, and `analyst_format.md` must
@@ -1251,8 +1308,8 @@ reasons listed below it under `Errors:`. A
 `--- Reviews complete (N/M succeeded; <total usage>) ---` line follows,
 e.g. `2.1M in (2.0M cached) / 32.7k out, $0.18`. The total's cost is
 shown only when every counted analyst's cost is known; otherwise the
-cost of the analysts whose cost is known follows, e.g. `; $0.12 for the 2 of 3 agents with
-a known cost`. The total notes `(from K of M agents)` when some reported no usage (as some
+cost of the analysts whose cost is known follows, e.g. `; $0.12 for the 2 of 3 agents having
+an estimated cost`. The total notes `(from K of M agents)` when some reported no usage (as some
 providers don't). With a consolidator,
 the `Consolidation Report (in <run dir>):` heading (with
 `--consolidate`, `(in <run dir>, from N review(s)):`) then prints, then
@@ -1283,7 +1340,8 @@ either direction, because:
 - subscription plans are priced notionally at API list rates while
   consuming opaque plan quotas;
 - bundled price tables go stale and miss tiered/cache/host pricing, while
-  Codex and Antigravity report no prices at all (leaving only the priced
+  Codex and Antigravity report no prices at all and Copilot reports
+  neither token counts nor prices (leaving only the priced
   agents in the partial cost summary and `run.json`'s `known_cost`);
 - interrupted agents usually record no usage (Claude Code and Codex agents
   killed individually report none, while Antigravity reports usage on
@@ -1305,7 +1363,8 @@ page.
   line, and the report-format addendum
   (`lib/agent_council/templates/analyst_format.md`, copied into each run
   dir), piped to the agent's harness on stdin (verbatim for pi, OhMyPi,
-  Claude Code, Codex, and OpenCode; wrapped as an NDJSON user message with
+  Claude Code, Codex, and OpenCode; with the shared scaffolding prepended
+  on stdin for Copilot; wrapped as an NDJSON user message with
   the shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
   Markdown report with `##` section headings, which can conflict with a
   prompt that asks for some other output form (the smoke-test prompt's
@@ -1435,10 +1494,28 @@ page.
     refusals in `-p` mode surface as warnings, and error-level `notice`
     events serve as a fallback reason on nonzero exits.
     [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
+- Under GitHub Copilot, each agent runs as
+  `copilot --output-format json --no-auto-update --no-color --no-ask-user --no-remote-export --allow-tool=shell --deny-tool=write --model M`,
+  with the shared scaffolding prepended to the prompt on stdin.
+  - `--allow-tool=shell` pre-approves shell commands (matching Claude
+    Code's `Bash` allowlist), while `--deny-tool=write` withholds
+    built-in file-editing tools (even if `COPILOT_ALLOW_ALL=true` is
+    set); MCP and URL permissions stay governed by `copilot`'s defaults
+    and your config.
+  - Sessions persist under `~/.copilot/session-state/` (`copilot` has no
+    ephemeral flag); `--no-remote-export` disables exporting them to
+    GitHub web/mobile.
+  - The final response is read from the last `assistant.message` in a
+    stream ending in a successful `result` event, and denied tool calls
+    (`tool.execution_complete` with `error.code == "denied"`) surface as
+    warnings. No token usage or USD cost is recorded because `copilot`'s
+    JSONL stream omits input/cache token counts and USD cost.
+    [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and
   privacy](#safety-and-privacy)). A fixed scaffolding text appended to
-  the system prompt (or prepended to the user message for Antigravity;
+  the system prompt (or prepended to the user message for Antigravity and
+  Copilot;
   identical for all agents, the consolidator included) tells agents not to modify project files, git state,
   software, or configuration, or start persistent services (they get a
   scratch directory for temporary files); not to act outside the machine
@@ -1480,7 +1557,7 @@ settings — `agent-council` passes neither `--sandbox` nor `--mode`).
 Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a
-  shell tool (pi's, OpenCode's, and OhMyPi's `bash`, Claude Code's `Bash`, Codex's,
+  shell tool (pi's, OpenCode's, OhMyPi's, and Copilot's `bash`, Claude Code's `Bash`, Codex's,
   or Antigravity's `run_command`), running as you, in
   the directory you run from, with your environment (including any API
   keys in it; agent-council only sets `TMPDIR`, to the agent's scratch
@@ -1502,26 +1579,29 @@ Before running it, know that:
   tools also follow `omp` config); of
   Antigravity's, `write_file(*)`, `execute_url(*)`, and `download_url(*)`
   are denied via `--settings`; of
+  Copilot's, built-in file-editing tools are denied via `--deny-tool=write`; of
   Codex's, none, so Codex agents also have its file-editing tool, and
   only Codex's sandbox limits what they can write. The
   read-only rules described above are instructions (in the system prompt,
-  or in the user message for Antigravity), which a model can ignore or misapply.
+  or in the user message for Antigravity and Copilot), which a model can ignore or misapply.
 - **Agents get your MCP servers.** Every harness loads the MCP servers
   it would load for you interactively, so agents can use their tools:
   the ones you've configured, the analyzed project's (for pi and Codex,
   if you trust the project; for Claude Code, those you've approved; for
   OpenCode, those its `opencode.json` names, without asking; for
   Antigravity, those `.agents/mcp_config.json` names; for OhMyPi, those
-  its `mcp.json` files name, with no trust prompt),
+  its `mcp.json` files name, with no trust prompt; for Copilot, built-in
+  `github-mcp-server` and `~/.copilot/mcp-config.json`),
   those your pi or OhMyPi extensions or your OpenCode, Claude Code, Codex,
-  and Antigravity plugins
+  Antigravity, and Copilot plugins
   provide, and Codex's bundled apps connectors (GitHub and others). A
   server that writes (posting to chat, commenting on an issue, changing a ticket or a database) is as
   available to a pi agent as it is to you, and only the read-only
   instructions keep the agent from using it. In a council, that would
   happen once per agent: five agents, five comments. Each agent also
   starts every server it loads, so a server that does something merely
-  by starting does it once per agent. Claude Code, Codex, and Antigravity
+  by starting does it once per agent. Claude Code, Codex, Antigravity,
+  and Copilot
   agents run an MCP tool only if your settings or config (or, for Claude
   Code, the analyzed project's settings) already allow it, since
   they can't ask (see [Choosing a harness](#choosing-a-harness)); pi
@@ -1533,7 +1613,7 @@ Before running it, know that:
   tell agents not to act outside the machine (post, comment, or change
   records), but they are only instructions. Before a run, remove or
   disable servers you don't want agents to have (in pi, OpenCode, OhMyPi,
-  Claude Code, Codex, or Antigravity's own config, the analyzed project's,
+  Claude Code, Codex, Antigravity, or Copilot's own config, the analyzed project's,
   or the extension or
   plugin that provides them; Codex's apps connectors are its `apps`
   feature), or run in an environment without them.
@@ -1545,8 +1625,9 @@ Before running it, know that:
   (its usage is counted in the agent's). The read-only instructions
   don't limit it.
 - **Your pi and OhMyPi extensions, your OpenCode plugins, your Claude Code hooks
-  and plugins, your Codex skills, plugins, and trusted hooks, and your
-  Antigravity hooks, skills, and plugins load.**
+  and plugins, your Codex skills, plugins, and trusted hooks, your
+  Antigravity hooks, skills, and plugins, and your Copilot skills, hooks,
+  and plugins load.**
   Extensions you've installed load for every pi agent, as you; OhMyPi
   extensions, hooks, skills, and plugins (yours and the project's) load
   for every OhMyPi agent; and
@@ -1554,7 +1635,8 @@ Before running it, know that:
   Your Claude Code hooks and plugins run for every Claude Code agent, as
   you, and so do hooks the analyzed repository's `.claude` settings
   define (see the next item). Antigravity hooks (`.agents/hooks.json`),
-  skills, and plugins likewise load for every Antigravity agent. Agents also get Claude Code's auto memory
+  skills, and plugins, and Copilot skills, hooks, and plugins likewise
+  load for every Antigravity or Copilot agent. Agents also get Claude Code's auto memory
   for the project, so your memory notes go to their provider, and an
   agent may add or change a memory file (with `Bash`), as an
   interactive session may. `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the
@@ -1572,6 +1654,9 @@ Before running it, know that:
   which merge over `~/.omp/agent/config.yml` and can override approval
   rules), and `.omp`/`.claude` resources, hooks, extensions, and MCP
   definitions with no trust prompt;
+  Copilot its repository custom instructions (such as
+  `.github/copilot-instructions.md` and `AGENTS.md`), hooks, skills, and
+  plugins per `copilot`'s config;
   Claude Code its
   `CLAUDE.md` files and `.claude` settings, which apply without the
   trust prompt an interactive session would show first (their hooks,
@@ -1595,7 +1680,8 @@ Before running it, know that:
   auxiliary roles such as compaction/`smol`, `judge`, or Spotlight unless
   restricted in `omp` config); for an Antigravity
   agent, wherever your `agy` sends it: Google AI, Gemini API, or Vertex
-  AI). The
+  AI; for a Copilot agent, wherever your `copilot` sends it: GitHub
+  Copilot or your configured BYOK provider). The
   consolidator's provider receives the prompt and all reports, plus
   anything the consolidator itself reads or runs. Check those providers'
   data policies before analyzing private code.

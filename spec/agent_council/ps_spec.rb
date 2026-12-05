@@ -278,6 +278,12 @@ RSpec.describe AgentCouncil::Ps do
     expect(described_class.model_label(agent)).to eq('openrouter / anthropic/claude-x')
   end
 
+  it 'identifies a copilot agent and reads its model' do
+    agent = entry('copilot --output-format json --no-auto-update --deny-tool=write --model gpt-5.3-codex')
+    expect(described_class.harness_name(agent)).to eq('copilot')
+    expect(described_class.model_label(agent)).to eq('gpt-5.3-codex')
+  end
+
   it 'reads --provider and --model from a command line that names no harness' do
     expect(described_class.model_label(entry('node cli.js -p --model m'))).to eq('m')
   end

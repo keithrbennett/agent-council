@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 # End-to-end runs of exe/agent-council against a fake `pi` (and, for other
-# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, or `omp`; see
-# write_fake_claude, write_fake_codex, write_fake_opencode, write_fake_agy,
-# and write_fake_omp), mostly for Ctrl-C:
+# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot`;
+# see write_fake_claude, write_fake_codex, write_fake_opencode, write_fake_agy,
+# write_fake_omp, and write_fake_copilot), mostly for Ctrl-C:
 # SIGINT goes to agent-council's whole process group, as a terminal sends it.
 # Agents run in process groups of their own, so they should get only the
 # SIGTERM agent-council sends them; a fake pi that gets SIGINT records it.
@@ -776,6 +776,56 @@ RSpec.describe 'agent-council end to end' do
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].first['usage'])
       .to eq('input' => 1000, 'output' => 200, 'cache_read' => 100, 'cache_write' => 50, 'cost' => 0.05)
+  end
+
+  # A fake copilot. Saves its argv (NUL-delimited) to bin_dir/copilot_argv_<model>,
+  # and its stdin to bin_dir/copilot_stdin_<model>, then answers by model: split
+  # with a split report, anything else with a plain one.
+  def write_fake_copilot
+    stream = ->(text) do
+      [{ type: 'session.tools_updated', data: { model: 'm1' } },
+        { type: 'assistant.message',
+          data: { messageId: 'm1', content: text, phase: 'final_answer', outputTokens: 20 } },
+        { type: 'result', sessionId: 's1', exitCode: 0, usage: { premiumRequests: 1 } }]
+        .map { |event| JSON.generate(event) }.join("\n")
+    end
+    write_executable('copilot', <<~SH)
+      model=; prev=
+      for arg in "$@"; do [ "$prev" = --model ] && model=$arg; prev=$arg; done
+      printf '%s\\0' "$@" >"#{bin_dir}/copilot_argv_$model"
+      cat >"#{bin_dir}/copilot_stdin_$model"
+      case $model in
+        split) echo '#{stream.call(split_answer)}' ;;
+        *) echo '#{stream.call('Copilot answer.')}' ;;
+      esac
+    SH
+  end
+
+  it 'runs copilot agents, the consolidator included' do
+    write_fake_copilot
+    entry = { 'harness' => 'copilot', 'provider' => 'github-copilot' }
+    config = { 'agents' => [entry.merge('model' => 'm1')], 'consolidator' => entry.merge('model' => 'split') }
+    File.write(File.join(work_dir, 'config.yml'), YAML.dump(config))
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    %w[m1 split].each do |model|
+      argv = File.read(File.join(bin_dir, "copilot_argv_#{model}")).split("\0")
+      expect(argv).to include('--no-auto-update', '--no-color', '--no-ask-user',
+        '--no-remote-export', '--allow-tool=shell', '--deny-tool=write')
+      expect(argv.each_cons(2)).to include(%w[--output-format json], ['--model', model])
+    end
+    stdin = File.read(File.join(bin_dir, 'copilot_stdin_m1'))
+    expect(stdin).to start_with(AgentCouncil::Harnesses.scaffold_text)
+    expect(stdin).to include('Question?')
+    fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_copilot_*').first))
+    expect(fields.values_at('harness', 'provider', 'model')).to eq(%w[copilot github-copilot m1])
+    expect(body).to include('Copilot answer.')
+    expect(reports('*_consolidated_copilot_github-copilot_split_findings.md').size).to eq(1), output_report
+    run = JSON.parse(File.read(reports('run.json').first))
+    expect(run['analysts'].first['usage']).to be_nil
+    expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
   end
 
   it 'writes the run dir under --output-dir when given' do

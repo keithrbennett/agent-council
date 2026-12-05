@@ -69,9 +69,9 @@ RSpec.describe AgentCouncil::Harnesses do
     labels = described_class::BY_NAME.transform_values do |harness|
       harness.model_label(harness.argv('prov', 'org/m'))
     end
-    # Claude Code, Codex, and Antigravity take no provider; OpenCode's and omp's --model give both.
+    # Claude Code, Codex, Antigravity, and Copilot take no provider; OpenCode's and omp's --model give both.
     expect(labels).to eq('pi' => 'prov / org/m', 'claude' => 'org/m', 'codex' => 'org/m',
-      'opencode' => 'prov / org/m', 'agy' => 'org/m', 'omp' => 'prov / org/m')
+      'opencode' => 'prov / org/m', 'agy' => 'org/m', 'omp' => 'prov / org/m', 'copilot' => 'org/m')
   end
 
   # spawn takes String names and values.

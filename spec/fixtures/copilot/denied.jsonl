@@ -1,0 +1,10 @@
+{"type":"session.tools_updated","data":{"model":"gpt-5.3-codex"},"id":"evt-1","timestamp":"2026-12-05T14:29:27.854Z","ephemeral":true}
+{"type":"assistant.turn_start","data":{"turnId":"0"},"id":"evt-2","timestamp":"2026-12-05T14:29:27.901Z"}
+{"type":"assistant.message","data":{"messageId":"msg-1","model":"gpt-5.3-codex","content":"Attempting the file creation now.","toolRequests":[{"toolCallId":"call_1","name":"apply_patch","arguments":"*** Begin Patch\n*** Add File: test.txt\n+hi\n*** End Patch\n","type":"custom"}],"turnId":"0","phase":"commentary","outputTokens":35},"id":"evt-3","timestamp":"2026-12-05T14:29:31.043Z"}
+{"type":"tool.execution_start","data":{"toolCallId":"call_1","toolName":"apply_patch","arguments":"*** Begin Patch\n*** Add File: test.txt\n+hi\n*** End Patch\n","model":"gpt-5.3-codex","turnId":"0"},"id":"evt-4","timestamp":"2026-12-05T14:29:31.045Z"}
+{"type":"tool.execution_complete","data":{"toolCallId":"call_1","model":"gpt-5.3-codex","turnId":"0","success":false,"error":{"message":"Permission to run this tool was denied due to the following rules: `write`","code":"denied"},"toolTelemetry":{}},"id":"evt-5","timestamp":"2026-12-05T14:29:31.051Z"}
+{"type":"assistant.turn_end","data":{"turnId":"0"},"id":"evt-6","timestamp":"2026-12-05T14:29:31.055Z"}
+{"type":"assistant.turn_start","data":{"turnId":"1"},"id":"evt-7","timestamp":"2026-12-05T14:29:31.056Z"}
+{"type":"assistant.message","data":{"messageId":"msg-2","model":"gpt-5.3-codex","content":"The file creation was denied by the write rule.","toolRequests":[],"turnId":"1","phase":"final_answer","outputTokens":18},"id":"evt-8","timestamp":"2026-12-05T14:29:32.824Z"}
+{"type":"assistant.turn_end","data":{"turnId":"1"},"id":"evt-9","timestamp":"2026-12-05T14:29:32.826Z"}
+{"type":"result","timestamp":"2026-12-05T14:29:32.845Z","sessionId":"sess-2","exitCode":0,"usage":{"premiumRequests":1,"totalApiDurationMs":4870,"sessionDurationMs":10163,"codeChanges":{"linesAdded":0,"linesRemoved":0,"filesModified":[]}}}

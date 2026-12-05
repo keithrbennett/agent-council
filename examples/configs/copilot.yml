@@ -1,0 +1,18 @@
+# Sample GitHub Copilot ensemble: runs under your own `copilot` setup (using
+# whatever GitHub Copilot subscription, enterprise host, or BYOK provider
+# `copilot` has — see "Choosing a harness" in the README). `copilot` takes no
+# provider flag, so `provider` only labels the agent in reports and filenames.
+# Use `model: auto` to let Copilot choose automatically, or pass any model
+# available to your account (check `/model` in an interactive `copilot` session).
+agents:
+  - harness: copilot
+    provider: github-copilot
+    model: gpt-5.3-codex
+  - harness: copilot
+    provider: github-copilot
+    model: claude-sonnet-4.6
+
+consolidator:
+  harness: copilot
+  provider: github-copilot
+  model: auto
