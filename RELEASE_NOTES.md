@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New minimal sanity-check sample prompt (`examples/prompts/two-plus-two.md`).**
+  A trivial `2 + 2 =` prompt for verifying that a configured harness,
+  provider, and model can be reached with minimal token usage; it instructs
+  agents not to use tools or inspect files and asks for any self-known
+  model or runtime details (name, version, thinking level, etc.).
 - **Standardized `harness / provider / model` agent labels everywhere.**
   Agent labels in `Started Agents:`, `Finished Agents:`, result tables,
   error lines, consolidation prompts (including `Agents without a report`,

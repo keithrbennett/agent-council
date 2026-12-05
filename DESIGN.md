@@ -590,6 +590,7 @@ spec/                    # RSpec; not shipped in the gem
 examples/                # pure, non-runtime samples (prompts/ and configs/ ship in the gem)
   prompts/
     smoke-test-prompt.md
+    two-plus-two.md
     state-of-the-code-base-prompt.md
     project-name-prompt.md
     recommend-model-ensemble-prompt.md

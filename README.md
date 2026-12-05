@@ -787,6 +787,12 @@ agent-council \
   "$AC_HOME/examples/configs/single.yml"
 ```
 
+- `examples/prompts/two-plus-two.md` — an even more minimal sanity-check
+  prompt (`2 + 2 =`) for verifying harness, provider, and model connectivity
+  with minimal token usage; it tells agents not to use tools or inspect files
+  and asks for any self-known model or runtime details (name, version,
+  thinking level, etc.).
+
 - `examples/prompts/project-name-prompt.md` + `examples/configs/consolidated.yml` —
   a small creative-writing prompt useful for spotting prompt-sensitivity
   differences across models:

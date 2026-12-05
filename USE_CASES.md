@@ -112,7 +112,10 @@ saved.
 - Comparing harnesses running the same model (say, pi and Claude Code,
   pi and Codex, pi and OpenCode, pi and Antigravity, or pi and OhMyPi), on
   speed, cost, and what they find.
-- Finding out which listed models your plan actually covers.
+- Finding out which listed models your plan actually covers, or
+  sanity-checking that a configured harness, provider, and model can be
+  reached with minimal token usage
+  ([`two-plus-two.md`](examples/prompts/two-plus-two.md)).
 
 ## Prompts and consolidation
 
