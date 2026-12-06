@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 # End-to-end runs of exe/agent-council against a fake `pi` (and, for other
-# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot`;
-# see write_fake_claude, write_fake_codex, write_fake_opencode, write_fake_agy,
-# write_fake_omp, and write_fake_copilot), mostly for Ctrl-C:
+# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or
+# `agent`; see write_fake_claude, write_fake_codex, write_fake_opencode,
+# write_fake_agy, write_fake_omp, write_fake_copilot, and write_fake_cursor),
+# mostly for Ctrl-C:
 # SIGINT goes to agent-council's whole process group, as a terminal sends it.
 # Agents run in process groups of their own, so they should get only the
 # SIGTERM agent-council sends them; a fake pi that gets SIGINT records it.
@@ -839,6 +840,70 @@ RSpec.describe 'agent-council end to end' do
     expect(reports('*_consolidated_copilot_github-copilot_split_findings.md').size).to eq(1), output_report
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].first['usage']).to be_nil
+    expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
+  end
+
+  # A fake cursor `agent`. Saves its argv (NUL-delimited) to bin_dir/cursor_argv_<model>,
+  # and its stdin to bin_dir/cursor_stdin_<model>, then answers by model: split
+  # with a split report, anything else with a plain one (plus a rejected shell call).
+  def write_fake_cursor
+    stream = ->(text, rejected: false) do
+      events = [{ type: 'system', subtype: 'init', model: 'm1' }]
+      if rejected
+        events << { type: 'assistant',
+                    message: { role: 'assistant', content: [{ type: 'text', text: 'Checking...' }] } }
+        events << { type: 'tool_call', subtype: 'completed',
+                    tool_call: { shellToolCall: { args:   { command: 'pwd' },
+                                                  result: { rejected: { command: 'pwd' } } } } }
+      end
+      events << { type: 'assistant',
+                  message: { role: 'assistant', content: [{ type: 'text', text: text }] } }
+      events << { type: 'result', subtype: 'success', is_error: false,
+                  result: rejected ? "Checking...#{text}" : text,
+                  usage: { inputTokens: 1200, outputTokens: 250, cacheReadTokens: 300,
+                           cacheWriteTokens: 0 } }
+      events.map { |event| JSON.generate(event) }.join("\n")
+    end
+    write_executable('agent', <<~SH)
+      model=; prev=
+      for arg in "$@"; do [ "$prev" = --model ] && model=$arg; prev=$arg; done
+      printf '%s\\0' "$@" >"#{bin_dir}/cursor_argv_$model"
+      cat >"#{bin_dir}/cursor_stdin_$model"
+      case $model in
+        split) echo '#{stream.call(split_answer)}' ;;
+        *) echo '#{stream.call('Cursor answer.', rejected: true)}' ;;
+      esac
+    SH
+  end
+
+  it 'runs cursor agents, the consolidator included' do
+    write_fake_cursor
+    entry = { 'harness' => 'cursor', 'provider' => 'cursor' }
+    config = { 'agents' => [entry.merge('model' => 'm1')], 'consolidator' => entry.merge('model' => 'split') }
+    File.write(File.join(work_dir, 'config.yml'), YAML.dump(config))
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    %w[m1 split].each do |model|
+      argv = File.read(File.join(bin_dir, "cursor_argv_#{model}")).split("\0")
+      expect(argv).to include('-p')
+      expect(argv.each_cons(2)).to include(%w[--output-format stream-json], %w[--mode ask],
+        ['--model', model])
+      expect(argv).not_to include('--trust', '-f', '--force', '--yolo')
+    end
+    stdin = File.read(File.join(bin_dir, 'cursor_stdin_m1'))
+    expect(stdin).to start_with(AgentCouncil::Harnesses.scaffold_text)
+    expect(stdin).to include('Question?')
+    fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_cursor_*').first))
+    expect(fields.values_at('harness', 'provider', 'model')).to eq(%w[cursor cursor m1])
+    expect(body).to include('Cursor answer.')
+    expect(body).not_to include('Checking...')
+    expect(reports('*_consolidated_cursor_cursor_split_findings.md').size).to eq(1), output_report
+    run = JSON.parse(File.read(reports('run.json').first))
+    expect(run['analysts'].first['usage'])
+      .to eq('input' => 1200, 'output' => 250, 'cache_read' => 300, 'cache_write' => 0)
+    expect(run['analysts'].first['warnings']).to eq(['Cursor Agent refused 1 tool call: shell (pwd)'])
     expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
   end
 

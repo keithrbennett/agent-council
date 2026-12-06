@@ -15,14 +15,21 @@ require_relative 'harnesses/opencode_harness'
 require_relative 'harnesses/antigravity_harness'
 require_relative 'harnesses/omp_harness'
 require_relative 'harnesses/copilot_harness'
+require_relative 'harnesses/cursor_harness'
 
 module AgentCouncil
   module Harnesses
     BY_NAME = [
       PiHarness, ClaudeCodeHarness, CodexHarness, OpenCodeHarness, AntigravityHarness, OmpHarness,
-      CopilotHarness
+      CopilotHarness, CursorHarness
     ].to_h do |harness|
       [harness::NAME, harness]
+    end.freeze
+
+    # Harnesses indexed by their CLI executable name (which differs from NAME
+    # for harnesses like CursorHarness: NAME = 'cursor', executable = 'agent').
+    BY_EXECUTABLE = BY_NAME.values.to_h do |harness|
+      [harness.executable, harness]
     end.freeze
 
     # The harness of a report or run.json entry without a 'harness' key:

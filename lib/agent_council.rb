@@ -251,7 +251,8 @@ module AgentCouncil
   # from doing, or errors it hit without failing (see
   # ClaudeCodeHarness.warnings, CodexHarness.warnings,
   # OpenCodeHarness.warnings, AntigravityHarness.warnings,
-  # OmpHarness.warnings, and CopilotHarness.warnings), which a report
+  # OmpHarness.warnings, CopilotHarness.warnings, and
+  # CursorHarness.warnings), which a report
   # may lack, or which may be why the agent failed. Advisory only: failing to read them must not
   # fail an agent whose report is saved, so that becomes a warning too.
   # Each is a plain_line, so wherever it goes (console, report, run.json,
@@ -1488,11 +1489,15 @@ module AgentCouncil
   # executable of every harness the config entries use (validated ones, so
   # each harness is known).
   module_function def abort_unless_harnesses_installed(entries)
-    names = entries.map { |entry| Harnesses.class_for(entry)::NAME }.uniq
-    missing = names.reject { |name| executable_on_path?(name) }
+    harnesses = entries.map { |entry| Harnesses.class_for(entry) }.uniq
+    missing = harnesses.reject { |harness| executable_on_path?(harness.executable) }
     return if missing.empty?
 
-    lines = missing.map { |name| "#{name} executable not found; is `#{name}` installed and on your PATH?" }
+    lines = missing.map do |harness|
+      exe = harness.executable
+      qualifier = exe == harness::NAME ? '' : " (for harness `#{harness::NAME}`)"
+      "#{exe} executable not found#{qualifier}; is `#{exe}` installed and on your PATH?"
+    end
     abort <<~MESSAGE
       #{lines.join("\n")}
       See "Prerequisites" in #{File.join(PROJECT_ROOT, 'README.md')}

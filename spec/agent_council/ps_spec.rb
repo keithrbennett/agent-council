@@ -284,6 +284,12 @@ RSpec.describe AgentCouncil::Ps do
     expect(described_class.model_label(agent)).to eq('gpt-5.3-codex')
   end
 
+  it 'identifies a cursor agent (running as agent) and reads its model' do
+    agent = entry('agent -p --output-format stream-json --mode ask --model composer-2.5')
+    expect(described_class.harness_name(agent)).to eq('cursor')
+    expect(described_class.model_label(agent)).to eq('composer-2.5')
+  end
+
   it 'reads --provider and --model from a command line that names no harness' do
     expect(described_class.model_label(entry('node cli.js -p --model m'))).to eq('m')
   end

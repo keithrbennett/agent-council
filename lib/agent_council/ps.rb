@@ -323,13 +323,13 @@ module AgentCouncil
 
     # The harness an agent's command line runs (its NAME), or nil. A node
     # harness's can show as "node /path/to/pi ...", so it's the first word
-    # naming one.
+    # matching a harness executable (e.g. "agent" -> "cursor").
     module_function def harness_name(process)
       process.tokens.each do |token|
         break if token.start_with?('-')
 
-        name = File.basename(token)
-        return name if Harnesses::BY_NAME.key?(name)
+        harness = Harnesses::BY_EXECUTABLE[File.basename(token)]
+        return harness::NAME if harness
       end
       nil
     end

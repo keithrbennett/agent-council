@@ -21,7 +21,9 @@ Gemini API key, or Vertex AI); or
 provider's models; or
 [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
 (`copilot`), billed however your `copilot` login is (GitHub Copilot plan
-or BYOK provider). The agents can use any mix of
+or BYOK provider); or
+[Cursor Agent CLI](https://cursor.com/docs/cli/overview) (`cursor`,
+running the `agent` CLI), billed however your Cursor login is. The agents can use any mix of
 harnesses, providers, and models, including the same model more than
 once, or under each harness.
 
@@ -158,7 +160,7 @@ in detail.
    [`pi` CLI](https://github.com/earendil-works/pi) (`pi --version`). See
    [Prerequisites](#prerequisites), or [INSTALL.md](INSTALL.md) if you
    need to install Ruby too. These steps run every agent under pi; to
-   run agents under OpenCode, Claude Code, Codex, Antigravity, OhMyPi, or GitHub Copilot as well, or instead (then
+   run agents under OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, or Cursor Agent as well, or instead (then
    without pi), see [Choosing a harness](#choosing-a-harness).
 2. **Set up credentials for at least one provider in pi** (see
    [pi's documentation][pi-docs]), then list the models available to pi
@@ -266,9 +268,14 @@ consolidator, see
     (`copilot --version`; tested with 1.0.67, and earlier versions may lack
     flags agent-council passes), authenticated with `copilot login` (or
     `COPILOT_GITHUB_TOKEN` / `GH_TOKEN`, or a BYOK provider via
-    `COPILOT_PROVIDER_BASE_URL`).
+    `COPILOT_PROVIDER_BASE_URL`);
+  - for Cursor Agent: the [`agent` CLI](https://cursor.com/docs/cli/overview)
+    (`agent --version`; tested with `2026.10.22-27dcf5f`, and earlier versions
+    may lack flags agent-council passes), authenticated with `agent login`
+    (or `CURSOR_API_KEY`), with the analyzed repository (or a parent
+    directory) trusted interactively once via `agent`.
 
-  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, and `copilot` executables found on its
+  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, and `agent` executables found on its
   `PATH`, not your shell's aliases or functions of those names. If yours
   add something, such as an environment variable or a directory on
   `PATH`, set it in the environment you run agent-council from (for
@@ -280,7 +287,7 @@ consolidator, see
   ([INSTALL.md](INSTALL.md) has the steps). Windows drives are reachable
   at `/mnt/c/...`, but file access there is much slower than in the Linux
   filesystem (e.g. `~/projects`). Set up pi's provider credentials (and
-  log in to OpenCode, Claude Code, Codex, Antigravity, OhMyPi, or GitHub Copilot) inside WSL too; WSL doesn't share them
+  log in to OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, or Cursor Agent) inside WSL too; WSL doesn't share them
   with Windows.
 
 ## Installation
@@ -323,7 +330,7 @@ AC_HOME=$(agent-council --gem-dir)
 ## Discovering and configuring models
 
 Each harness has its own way to find the models it can use. pi,
-OpenCode, Codex, Antigravity, and OhMyPi list theirs:
+OpenCode, Codex, Antigravity, OhMyPi, and Cursor Agent list theirs:
 
 ```bash
 # pi: the models of the providers you have credentials for
@@ -343,6 +350,9 @@ agy models
 # OhMyPi: its models, grouped by provider
 omp models
 omp models openai-codex          # only one provider's
+
+# Cursor Agent: its available model IDs (including `auto`)
+agent --list-models
 ```
 
 - **pi.** An entry's `provider` and `model` are a listed model's
@@ -382,6 +392,9 @@ omp models openai-codex          # only one provider's
   Copilot pick automatically; run `/model` in an interactive `copilot`
   session to see the models available to your account. `provider` is
   label-only (e.g. `github-copilot`).
+- **Cursor Agent.** `agent --list-models` (or `agent models`) lists the
+  model IDs available to your account (including `auto` and effort-suffixed
+  or parameterized models). `provider` is label-only (e.g. `cursor`).
 
 Edit the config to choose the ensemble. The config is the optional second
 argument; if omitted, `./agent-council.yml` in the current directory is used
@@ -417,7 +430,7 @@ agent, and the consolidator, needs nonblank string `harness`,
 `provider`, and `model` values (quote any value YAML would read as
 something else, such as a number, a date, or `yes`). None has a default;
 a 0.1.0 config needs `harness: pi` added to each entry. `harness` names
-the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot`; an unknown name is
+the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or `cursor`; an unknown name is
 rejected at startup (with `--consolidate`, only the consolidator's,
 since no analysts run). Other keys are ignored. A config error lists
 every bad entry, named as in `'agents' entry #2` or `'consolidator'`,
@@ -425,9 +438,10 @@ with every problem it has.
 
 More samples are in [`examples/configs/`](examples/configs/), which is
 included in the installed gem; `mixed-harness.yml` mixes pi, Claude
-Code, Codex, OpenCode, Antigravity, OhMyPi, and GitHub Copilot agents, `antigravity.yml`
+Code, Codex, OpenCode, Antigravity, OhMyPi, GitHub Copilot, and Cursor Agent agents, `antigravity.yml`
 shows an Antigravity-only council, `omp.yml` shows an OhMyPi-only
-council, and `copilot.yml` shows a Copilot-only council. For scripts and agents,
+council, `copilot.yml` shows a Copilot-only council, and `cursor.yml`
+shows a Cursor-only council. For scripts and agents,
 [`pi-models`](#occasional-utility-pi-models) lists the models in
 machine-readable forms.
 
@@ -609,7 +623,7 @@ agents:
 - **No session history.** Each agent's session goes to a database in
   its scratch directory (`OPENCODE_DB`), deleted afterward, so it isn't
   added to your history (pi, OhMyPi, Claude Code, and Codex save no session
-  either; Antigravity and Copilot are the exceptions).
+  either; Antigravity, Copilot, and Cursor Agent are the exceptions).
   Snapshots (OpenCode's undo) are turned off, so a run doesn't copy the
   project's files, untracked ones included, into OpenCode's data
   directory. OpenCode still writes its logs there.
@@ -766,6 +780,48 @@ agents:
   stdin (as for Antigravity).
 - **Sessions.** Like `agy`, `copilot` has no ephemeral flag and saves
   session state under `~/.copilot/session-state/`.
+
+An entry with `harness: cursor` runs under the
+[Cursor Agent CLI](https://cursor.com/docs/cli/overview) (`agent`),
+using your own Cursor login, workspace trust, MCP servers, and config:
+
+```yaml
+agents:
+  - harness: cursor
+    provider: cursor
+    model: composer-2.5
+  - harness: cursor
+    provider: cursor
+    model: gpt-5.3-codex
+```
+
+- **Provider and model.** `provider` only labels the agent (as with
+  Claude Code, Codex, Antigravity, and Copilot). `model` is passed to
+  `agent --model` (run `agent --list-models` for available IDs, including
+  `auto` and parameterized models).
+- **Authentication and billing.** Left to `agent`: an agent uses whatever
+  Cursor login (`agent login` or `CURSOR_API_KEY`) `agent` would at your
+  terminal. Token counts (`input`, `output`, `cache_read`, `cache_write`)
+  are read from the terminal `result` event, with no USD cost (like Codex
+  and Antigravity).
+- **Tools, permissions, and workspace trust.** `agent-council` runs
+  `agent -p --output-format stream-json --mode ask --model M` and passes
+  neither `--trust`, `-f`/`--force`/`--yolo`, `--approve-mcps`, nor
+  `--sandbox`. Untrusted directories fail closed immediately
+  (`⚠ Workspace Trust Required`) until you run `agent` interactively once
+  in the repository or a parent folder (such as `~/code`). `--mode ask`
+  puts the model in Cursor's read-only Q&A mode and rejects unapproved
+  shell calls in `-p` mode (surfaced as warnings), though in `agent`
+  `2026.10.22-27dcf5f` it is instructional rather than a hard runtime
+  block on file edits (add `"Write(*)"` to `permissions.deny` in
+  `~/.cursor/cli-config.json` or `.cursor/cli.json` for hard denial of
+  Cursor's file-edit tools; shell writes are governed separately by
+  `--mode ask`, `Shell(...)` rules, and the sandbox).
+- **Scaffolding and sessions.** `agent` has no `--append-system-prompt`
+  flag, so the shared read-only scaffolding is prepended to the prompt
+  piped on stdin (as for Antigravity and Copilot). Like `agy` and
+  `copilot`, `agent` has no ephemeral flag and persists chat sessions
+  under `~/.cursor/`.
 
 ## Running
 
@@ -977,7 +1033,7 @@ already written:
 - Running agents, the consolidator included, get SIGTERM (pi, Claude
   Code, Codex, and Antigravity then also stop the commands they started; OpenCode
   doesn't, and didn't exit within the 5 seconds in a check with 1.19.6;
-  OhMyPi's and Copilot's behavior is not yet observed)
+  OhMyPi's, Copilot's, and Cursor Agent's behavior is not yet observed)
   and a shared 5 seconds to exit before
   they are killed. A killed agent can't stop the commands it started, so
   those may keep running.
@@ -1159,7 +1215,7 @@ agent-council-reports/
   `<agent-number>`, and, if the report was split, ends in `_findings` or `_meta` before `.md`); `<hh-mm-ss>` includes the run dir's suffix, if any,
   and `<provider>` and `<model>` are sanitized like the query slug below,
   but keep their case. `<harness>` is the agent's (or consolidator's)
-  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, or `copilot` (see
+  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or `cursor` (see
   [Choosing a harness](#choosing-a-harness)).
   `<agent-number>` is the agent's 1-based position in the config's
   `agents` list (`01`, `02`, ...), so every report has a unique name even
@@ -1222,9 +1278,9 @@ agent-council-reports/
   US dollars when the harness could price the usage (pi and OhMyPi use
   their own price tables, so models missing from them have no cost; OpenCode
   uses its own model catalog; Claude Code prices usage
-  at Anthropic's API list prices; Codex and Antigravity price nothing,
+  at Anthropic's API list prices; Codex, Antigravity, and Cursor Agent price nothing,
   and Copilot's JSONL stream reports neither input/cache tokens nor USD
-  cost, so Codex, Antigravity, and Copilot agents have no cost), recorded as the harness reports it,
+  cost, so Codex, Antigravity, Copilot, and Cursor Agent agents have no cost), recorded as the harness reports it,
   only rounded to six decimal places. It is an estimate, not what you're
   billed; see [How far to trust the cost](#how-far-to-trust-the-cost).
   `usage` is `null` when the provider reports no usage. OpenCode and
@@ -1260,7 +1316,7 @@ agent-council-reports/
 - The copied prompt, config, and report-format addendum keep an analyst's
   inputs recoverable after the fact. The harness and
   agent-council versions, the scaffolding text (appended to the harness's
-  system prompt, or prepended to the user message for Antigravity and Copilot), and the
+  system prompt, or prepended to the user message for Antigravity, Copilot, and Cursor Agent), and the
   consolidation template are not recorded.
 - The prompt and config copies keep their own file names (e.g.
   `single.yml`), so the prompt, the config, and `analyst_format.md` must
@@ -1340,7 +1396,7 @@ either direction, because:
 - subscription plans are priced notionally at API list rates while
   consuming opaque plan quotas;
 - bundled price tables go stale and miss tiered/cache/host pricing, while
-  Codex and Antigravity report no prices at all and Copilot reports
+  Codex, Antigravity, and Cursor Agent report no prices at all and Copilot reports
   neither token counts nor prices (leaving only the priced
   agents in the partial cost summary and `run.json`'s `known_cost`);
 - interrupted agents usually record no usage (Claude Code and Codex agents
@@ -1364,7 +1420,7 @@ page.
   (`lib/agent_council/templates/analyst_format.md`, copied into each run
   dir), piped to the agent's harness on stdin (verbatim for pi, OhMyPi,
   Claude Code, Codex, and OpenCode; with the shared scaffolding prepended
-  on stdin for Copilot; wrapped as an NDJSON user message with
+  on stdin for Copilot and Cursor Agent; wrapped as an NDJSON user message with
   the shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
   Markdown report with `##` section headings, which can conflict with a
   prompt that asks for some other output form (the smoke-test prompt's
@@ -1511,11 +1567,27 @@ page.
     warnings. No token usage or USD cost is recorded because `copilot`'s
     JSONL stream omits input/cache token counts and USD cost.
     [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
+- Under Cursor Agent, each agent runs as
+  `agent -p --output-format stream-json --mode ask --model M`, with the
+  shared scaffolding prepended to the prompt on stdin.
+  - `--mode ask` reinforces read-only analysis and rejects unapproved
+    shell calls in `-p` mode (unless allowed by Cursor's config); neither
+    `--trust` nor `--force`/`--yolo`/`--approve-mcps`/`--sandbox` is
+    passed, so untrusted directories fail closed until trusted
+    interactively once via `agent`.
+  - Sessions persist under `~/.cursor/` (`agent` has no ephemeral flag).
+  - The final response is the joined text of all `assistant` events after
+    the last `tool_call` (or non-resumed `retry`) event in a stream ending
+    in a non-error `result` event (avoiding `result.result`'s concatenation
+    of pre-tool narration), token usage (without USD cost) is read from
+    `result.usage`, and refused tool calls (`tool_call` `completed` with
+    truthy `result.rejected` or `result.permissionDenied`) surface as
+    warnings. [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and
   privacy](#safety-and-privacy)). A fixed scaffolding text appended to
-  the system prompt (or prepended to the user message for Antigravity and
-  Copilot;
+  the system prompt (or prepended to the user message for Antigravity,
+  Copilot, and Cursor Agent;
   identical for all agents, the consolidator included) tells agents not to modify project files, git state,
   software, or configuration, or start persistent services (they get a
   scratch directory for temporary files); not to act outside the machine
@@ -1558,7 +1630,7 @@ Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a
   shell tool (pi's, OpenCode's, OhMyPi's, and Copilot's `bash`, Claude Code's `Bash`, Codex's,
-  or Antigravity's `run_command`), running as you, in
+  Antigravity's `run_command`, or Cursor Agent's `shell`, subject to your Cursor config), running as you, in
   the directory you run from, with your environment (including any API
   keys in it; agent-council only sets `TMPDIR`, to the agent's scratch
   directory, and, by harness, `CLAUDE_CODE_TMPDIR` (the same directory)
@@ -1581,9 +1653,12 @@ Before running it, know that:
   are denied via `--settings`; of
   Copilot's, built-in file-editing tools are denied via `--deny-tool=write`; of
   Codex's, none, so Codex agents also have its file-editing tool, and
-  only Codex's sandbox limits what they can write. The
+  only Codex's sandbox limits what they can write; of Cursor Agent's,
+  `--mode ask` is instructional rather than a hard runtime block on
+  `editToolCall` in `-p` mode unless `"Write(*)"` is denied in your
+  Cursor config. The
   read-only rules described above are instructions (in the system prompt,
-  or in the user message for Antigravity and Copilot), which a model can ignore or misapply.
+  or in the user message for Antigravity, Copilot, and Cursor Agent), which a model can ignore or misapply.
 - **Agents get your MCP servers.** Every harness loads the MCP servers
   it would load for you interactively, so agents can use their tools:
   the ones you've configured, the analyzed project's (for pi and Codex,
@@ -1591,9 +1666,10 @@ Before running it, know that:
   OpenCode, those its `opencode.json` names, without asking; for
   Antigravity, those `.agents/mcp_config.json` names; for OhMyPi, those
   its `mcp.json` files name, with no trust prompt; for Copilot, built-in
-  `github-mcp-server` and `~/.copilot/mcp-config.json`),
+  `github-mcp-server` and `~/.copilot/mcp-config.json`; for Cursor Agent,
+  your user and trusted-workspace MCP servers),
   those your pi or OhMyPi extensions or your OpenCode, Claude Code, Codex,
-  Antigravity, and Copilot plugins
+  Antigravity, Copilot, and Cursor plugins
   provide, and Codex's bundled apps connectors (GitHub and others). A
   server that writes (posting to chat, commenting on an issue, changing a ticket or a database) is as
   available to a pi agent as it is to you, and only the read-only
@@ -1601,7 +1677,7 @@ Before running it, know that:
   happen once per agent: five agents, five comments. Each agent also
   starts every server it loads, so a server that does something merely
   by starting does it once per agent. Claude Code, Codex, Antigravity,
-  and Copilot
+  Copilot, and Cursor Agent
   agents run an MCP tool only if your settings or config (or, for Claude
   Code, the analyzed project's settings) already allow it, since
   they can't ask (see [Choosing a harness](#choosing-a-harness)); pi
@@ -1613,7 +1689,7 @@ Before running it, know that:
   tell agents not to act outside the machine (post, comment, or change
   records), but they are only instructions. Before a run, remove or
   disable servers you don't want agents to have (in pi, OpenCode, OhMyPi,
-  Claude Code, Codex, Antigravity, or Copilot's own config, the analyzed project's,
+  Claude Code, Codex, Antigravity, Copilot, or Cursor Agent's own config, the analyzed project's,
   or the extension or
   plugin that provides them; Codex's apps connectors are its `apps`
   feature), or run in an environment without them.
@@ -1626,8 +1702,8 @@ Before running it, know that:
   don't limit it.
 - **Your pi and OhMyPi extensions, your OpenCode plugins, your Claude Code hooks
   and plugins, your Codex skills, plugins, and trusted hooks, your
-  Antigravity hooks, skills, and plugins, and your Copilot skills, hooks,
-  and plugins load.**
+  Antigravity hooks, skills, and plugins, your Copilot skills, hooks,
+  and plugins, and your Cursor rules, hooks, and plugins load.**
   Extensions you've installed load for every pi agent, as you; OhMyPi
   extensions, hooks, skills, and plugins (yours and the project's) load
   for every OhMyPi agent; and
@@ -1635,8 +1711,9 @@ Before running it, know that:
   Your Claude Code hooks and plugins run for every Claude Code agent, as
   you, and so do hooks the analyzed repository's `.claude` settings
   define (see the next item). Antigravity hooks (`.agents/hooks.json`),
-  skills, and plugins, and Copilot skills, hooks, and plugins likewise
-  load for every Antigravity or Copilot agent. Agents also get Claude Code's auto memory
+  skills, and plugins, Copilot skills, hooks, and plugins, and Cursor
+  rules, hooks, and plugins likewise load for every Antigravity, Copilot,
+  or Cursor Agent agent. Agents also get Claude Code's auto memory
   for the project, so your memory notes go to their provider, and an
   agent may add or change a memory file (with `Bash`), as an
   interactive session may. `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the
@@ -1657,6 +1734,8 @@ Before running it, know that:
   Copilot its repository custom instructions (such as
   `.github/copilot-instructions.md` and `AGENTS.md`), hooks, skills, and
   plugins per `copilot`'s config;
+  Cursor Agent its `AGENTS.md` and, once the workspace is trusted, its
+  `.cursor/` rules, hooks, plugins, and MCP configs;
   Claude Code its
   `CLAUDE.md` files and `.claude` settings, which apply without the
   trust prompt an interactive session would show first (their hooks,
@@ -1681,7 +1760,8 @@ Before running it, know that:
   restricted in `omp` config); for an Antigravity
   agent, wherever your `agy` sends it: Google AI, Gemini API, or Vertex
   AI; for a Copilot agent, wherever your `copilot` sends it: GitHub
-  Copilot or your configured BYOK provider). The
+  Copilot or your configured BYOK provider; for a Cursor Agent agent,
+  wherever your `agent` sends it: Cursor's API or `CURSOR_API_ENDPOINT`). The
   consolidator's provider receives the prompt and all reports, plus
   anything the consolidator itself reads or runs. Check those providers'
   data policies before analyzing private code.

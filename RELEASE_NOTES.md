@@ -2,7 +2,28 @@
 
 ## Unreleased
 
-_No entries yet._
+- **An eighth harness: Cursor Agent CLI (`harness: cursor`).** Agents (and
+  the consolidator) can now run under the
+  [Cursor Agent CLI](https://cursor.com/docs/cli/overview) `agent` command
+  (tested with `2026.10.22-27dcf5f`), using whatever Cursor account
+  (`agent login` or `CURSOR_API_KEY`) your `agent` setup uses. `provider` is
+  label-only and `model` is passed to `--model` (including `auto` and
+  parameterized models; list them with `agent --list-models`). Runs invoke
+  `agent -p --output-format stream-json --mode ask --model MODEL` with the
+  shared read-only scaffolding prepended to the prompt piped on stdin
+  (`Harness.stdin_data`). Neither `--trust` nor `--force`/`--yolo` is passed,
+  so workspace trust (run `agent` interactively once in the repo or a parent
+  folder) and shell/MCP/sandbox permissions stay governed by Cursor's config,
+  and refused tool calls (`tool_call` `completed` events with truthy
+  `result.rejected` or `result.permissionDenied`) surface as warnings with
+  their target command or path. `final_response` joins all `assistant`
+  messages after the last `tool_call` (or non-resumed `retry`) event rather
+  than reading `result['result']` (which concatenates pre-tool narration
+  without a separator), and `usage` reads `inputTokens`, `outputTokens`,
+  `cacheReadTokens`, and `cacheWriteTokens` from the terminal `result` event
+  (no USD cost). Added `Harness.executable` (defaulting to `NAME`) so
+  `CursorHarness` can use `NAME = 'cursor'` while checking `PATH`, invoking,
+  and matching `agent` in `agent-council-ps`.
 
 ## 0.7.0 (2026-12-06)
 

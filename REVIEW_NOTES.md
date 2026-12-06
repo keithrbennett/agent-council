@@ -184,6 +184,37 @@ step, as Claude Code's project settings do. The README states this.
   than reporting misleading `0 in` figures or skewing mixed-harness
   totals.
 
+## Accepted risk: Cursor Agent (`cursor`) scaffolding, read-only mode, trust, and sessions
+
+- **Scaffolding is prepended to the user prompt.** `agent` has no
+  `--append-system-prompt` flag, so `CursorHarness.stdin_data` prepends
+  `Harnesses.scaffold_text` to the prompt piped on stdin, as
+  `AntigravityHarness` and `CopilotHarness` do.
+- **`--mode ask` does not hard-block `editToolCall` in `-p` mode.**
+  Checked with `agent` `2026.10.22-27dcf5f`: `--mode ask` injects Cursor's
+  Ask-mode read-only instructions into the model's system prompt and
+  rejects unapproved `shellToolCall`s in `-p` mode (which
+  `CursorHarness.warnings` surfaces), but `editToolCall` can still succeed
+  if the model ignores the instruction. Because `agent` has no CLI
+  `--deny-tool` flag, this is the same accepted risk as Codex's
+  `apply_patch`; users who want hard denial of Cursor's file-edit tools can
+  add `"Write(*)"` to `permissions.deny` in `~/.cursor/cli-config.json` or
+  `.cursor/cli.json` (shell writes are governed separately by `--mode ask`,
+  `Shell(...)` rules, and the sandbox).
+- **Workspace trust, permissions, and sandboxing follow the user's setup.**
+  `CursorHarness` passes neither `--trust`, `--force`/`--yolo`,
+  `--approve-mcps`, nor `--sandbox`. Untrusted directories fail closed
+  immediately (`⚠ Workspace Trust Required`) until the user runs `agent`
+  interactively once in the repository or a parent folder; once trusted,
+  project `.cursor/` rules, hooks, and MCP configs load as they would
+  interactively.
+- **Sessions are persisted and no USD cost is reported.** Like `agy` and
+  `copilot`, `agent` has no ephemeral/no-session flag and persists chat
+  sessions under `~/.cursor/`. Token counts (`inputTokens`,
+  `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`) are read from the
+  terminal `result` event, with no USD cost (`known_cost` treats Cursor
+  runs as unknown cost, like Codex and Antigravity).
+
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 
 The harness sets `OPENCODE_CONFIG_CONTENT` for its own settings rather

@@ -7,8 +7,9 @@
 # looks one up per agent through AgentCouncil::Harnesses
 # (lib/agent_council/harnesses.rb).
 #
-# Each subclass defines NAME, both the config value and the executable
-# argv runs, which the startup check looks for on PATH. It also goes into
+# Each subclass defines NAME, the config value (and default executable
+# argv runs, which the startup check looks for on PATH; override
+# executable when the CLI binary name differs from NAME). It also goes into
 # report filenames unsanitized, so it must be one AgentCouncil.sanitize
 # leaves unchanged (the specs check this). The scaffolding sends agents to
 # $TMPDIR, which run_agent sets to the scratch dir, so a harness must pass
@@ -27,7 +28,15 @@ module AgentCouncil
       # exit_detail's reason when the agent left none.
       NO_ERROR_OUTPUT = 'no error output'
 
-      # The command line for one agent, starting with NAME. The prompt
+      # The executable argv runs and the startup check looks for on PATH; by
+      # default NAME. Override when the CLI binary name differs from the
+      # harness's config name (e.g. CursorHarness: NAME = 'cursor',
+      # executable = 'agent').
+      def self.executable
+        self::NAME
+      end
+
+      # The command line for one agent, starting with executable. The prompt
       # isn't in it; run_agent pipes it to stdin.
       def self.argv(_provider, _model)
         raise_undefined(:argv)

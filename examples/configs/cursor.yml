@@ -1,0 +1,17 @@
+# Sample Cursor Agent ensemble: runs under your own `agent` setup (`agent login`
+# or `CURSOR_API_KEY` — see "Choosing a harness" in the README). `agent` takes
+# no provider flag, so `provider` only labels the agent in reports and filenames.
+# Use `model: auto` to let Cursor choose automatically, or pass any model ID
+# from `agent --list-models` (or `agent models`).
+agents:
+  - harness: cursor
+    provider: cursor
+    model: composer-2.5
+  - harness: cursor
+    provider: cursor
+    model: gpt-5.3-codex
+
+consolidator:
+  harness: cursor
+  provider: cursor
+  model: auto

@@ -18,6 +18,8 @@
 #   lib/agent_council/harnesses/omp_harness.rb OhMyPi-specific behavior (OmpHarness)
 #   lib/agent_council/harnesses/copilot_harness.rb
 #                                              GitHub Copilot-specific behavior (CopilotHarness)
+#   lib/agent_council/harnesses/cursor_harness.rb
+#                                              Cursor Agent-specific behavior (CursorHarness)
 #
 # Usage, options, and AGENT_COUNCIL_OPTS: agent-council -h, and the README.
 

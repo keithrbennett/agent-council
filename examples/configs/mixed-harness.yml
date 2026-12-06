@@ -1,7 +1,7 @@
 # Sample mixed-harness ensemble: Claude Code, Codex, OpenCode, Antigravity,
-# OhMyPi, and GitHub Copilot analysts alongside pi analysts, with a Claude Code consolidator.
-# Claude Code, Codex, Antigravity, and Copilot entries run under your own `claude`,
-# `codex`, `agy`, and `copilot` setups and bill however they do (see "Choosing a harness"
+# OhMyPi, GitHub Copilot, and Cursor Agent analysts alongside pi analysts, with a Claude Code consolidator.
+# Claude Code, Codex, Antigravity, Copilot, and Cursor entries run under your own `claude`,
+# `codex`, `agy`, `copilot`, and `agent` setups and bill however they do (see "Choosing a harness"
 # in the README); pi, OpenCode, and OhMyPi entries need credentials for their
 # providers. Replace any provider or model you don't have; "Discovering and
 # configuring models" in the README says how to find each harness's models.
@@ -21,6 +21,9 @@ agents:
   - harness: copilot
     provider: github-copilot
     model: gpt-5.3-codex
+  - harness: cursor
+    provider: cursor
+    model: composer-2.5
   - harness: pi
     provider: deepseek
     model: deepseek-flash

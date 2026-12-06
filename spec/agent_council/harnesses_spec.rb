@@ -54,7 +54,7 @@ RSpec.describe AgentCouncil::Harnesses do
   # yaml_tag), and subtracting Object's would miss a helper sharing a name
   # with one.
   it 'makes public only the interface' do
-    interface = %i[argv env stdin_data usage error_message exit_detail warnings final_response
+    interface = %i[executable argv env stdin_data usage error_message exit_detail warnings final_response
       assistant_messages model_label]
     described_class::BY_NAME.each_value do |harness|
       public = [harness, described_class::Harness].flat_map do |klass|
@@ -69,9 +69,10 @@ RSpec.describe AgentCouncil::Harnesses do
     labels = described_class::BY_NAME.transform_values do |harness|
       harness.model_label(harness.argv('prov', 'org/m'))
     end
-    # Claude Code, Codex, Antigravity, and Copilot take no provider; OpenCode's and omp's --model give both.
+    # Claude Code, Codex, Antigravity, Copilot, and Cursor take no provider; OpenCode's and omp's --model give both.
     expect(labels).to eq('pi' => 'prov / org/m', 'claude' => 'org/m', 'codex' => 'org/m',
-      'opencode' => 'prov / org/m', 'agy' => 'org/m', 'omp' => 'prov / org/m', 'copilot' => 'org/m')
+      'opencode' => 'prov / org/m', 'agy' => 'org/m', 'omp' => 'prov / org/m', 'copilot' => 'org/m',
+      'cursor' => 'org/m')
   end
 
   # spawn takes String names and values.
@@ -105,10 +106,19 @@ RSpec.describe AgentCouncil::Harnesses do
     expect(described_class::BY_NAME).to all(satisfy { |name, harness| name == harness::NAME })
   end
 
-  # The startup check looks for NAME on PATH, so it must be what argv runs.
-  it 'runs each harness as its NAME' do
-    runs_as_name = satisfy { |harness| harness.argv('p', 'm').first == harness::NAME }
-    expect(described_class::BY_NAME.values).to all(runs_as_name)
+  # The startup check looks for executable on PATH, so it must be what argv runs.
+  it 'runs each harness as its executable' do
+    runs_as_executable = satisfy { |harness| harness.argv('p', 'm').first == harness.executable }
+    expect(described_class::BY_NAME.values).to all(runs_as_executable)
+  end
+
+  it 'indexes every harness in BY_EXECUTABLE by its executable, defaulting Harness.executable to NAME' do
+    expect(described_class::BY_EXECUTABLE.size).to eq(described_class::BY_NAME.size)
+    described_class::BY_NAME.each_value do |harness|
+      expect(described_class::BY_EXECUTABLE[harness.executable]).to be(harness)
+    end
+    expect(described_class::BY_EXECUTABLE['agent']).to be(described_class::CursorHarness)
+    expect(described_class::PiHarness.executable).to eq('pi')
   end
 
   # Harness names go into report filenames unsanitized; validation admits

@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/work/repo","session_id":"33333333-3333-4333-8333-333333333333","model":"Auto","permissionMode":"default"}
+{"type":"result","subtype":"error","duration_ms":420,"is_error":true,"result":"Rate limit exceeded","session_id":"33333333-3333-4333-8333-333333333333"}
