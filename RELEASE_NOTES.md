@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## 0.7.0 (2026-12-06)
+
 - **A seventh harness: GitHub Copilot CLI (`harness: copilot`).** Agents
   (and the consolidator) can now run under the
   [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
@@ -18,7 +22,8 @@
   tools (even if `COPILOT_ALLOW_ALL=true` is set); MCP and URL
   permissions stay governed by `copilot`'s config, and refused tool
   calls (`tool.execution_complete` with `error.code == "denied"`)
-  surface as warnings with their target command or path. Because `copilot`'s JSONL stream omits input/cache token
+  surface as warnings with their target command or path. 
+  Because `copilot`'s JSONL stream omits input/cache token
   counts and USD cost, `CopilotHarness.usage` returns `nil`; like `agy`,
   `copilot` has no ephemeral flag and saves session state under
   `~/.copilot/session-state/`.
