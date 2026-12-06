@@ -64,30 +64,25 @@ RSpec.describe AgentCouncil::Release::ReleaseSmokeTest do
       .and raise_error(SystemExit)
   end
 
-  it 'notes when falling back to pkg/ or when pkg/ is newer than the root gem' do
+  it 'defaults to pkg/release/agent-council-<VERSION>.gem and aborts when missing' do
     fake_root = Pathname.new(File.join(tmp_dir, 'repo'))
     FileUtils.mkdir_p(fake_root.join('lib/agent_council'))
-    FileUtils.mkdir_p(fake_root.join('pkg'))
     fake_root.join('lib/agent_council/version.rb').write("module AgentCouncil\n  VERSION = '0.4.0'\nend\n")
     stub_const('AgentCouncil::Release::ReleaseSmokeTest::ROOT', fake_root)
 
-    pkg_gem = fake_root.join('pkg/agent-council-0.4.0.gem')
-    pkg_gem.write('pkg-bytes')
+    # A gem in pkg/ (e.g. from `rake build`) is not picked up by default.
+    FileUtils.mkdir_p(fake_root.join('pkg'))
+    fake_root.join('pkg/agent-council-0.4.0.gem').write('rake-build-bytes')
 
     smoke = described_class.new
-    resolved = nil
-    expect { resolved = smoke.send(:resolve_gem_file) }
-      .to output(%r{NOTE: agent-council-0\.4\.0\.gem not found in repository root; falling back to pkg/})
-      .to_stderr
-    expect(resolved).to eq(pkg_gem)
+    expect { smoke.send(:resolve_gem_file) }
+      .to output(%r{pkg/release/agent-council-0\.4\.0\.gem not found}).to_stderr
+      .and raise_error(SystemExit)
 
-    root_gem = fake_root.join('agent-council-0.4.0.gem')
-    root_gem.write('root-bytes')
-    File.utime(Time.now - 60, Time.now - 60, root_gem)
-    File.utime(Time.now, Time.now, pkg_gem)
+    FileUtils.mkdir_p(fake_root.join('pkg/release'))
+    release_gem = fake_root.join('pkg/release/agent-council-0.4.0.gem')
+    release_gem.write('release-bytes')
 
-    expect { resolved = smoke.send(:resolve_gem_file) }
-      .to output(%r{NOTE: Using repository-root agent-council-0\.4\.0\.gem.*even though pkg/}).to_stderr
-    expect(resolved).to eq(root_gem)
+    expect(smoke.send(:resolve_gem_file)).to eq(release_gem)
   end
 end

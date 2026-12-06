@@ -1,6 +1,7 @@
 agent-council-reports/
 tmp/
 coverage/
+pkg/
 .DS_Store
 .idea/
 *.gem

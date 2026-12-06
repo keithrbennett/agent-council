@@ -29,8 +29,8 @@ module AgentCouncil
         lib/agent_council/templates/consolidate_prompt.md
       ].freeze
 
-      # gem_file defaults to the gem bin/pre-release-check builds for the current version, in
-      # the repository root, or else the one rake build writes to pkg/.
+      # gem_file defaults to pkg/release/agent-council-<VERSION>.gem (built by
+      # bin/pre-release-check, separate from pkg/ where rake build writes).
       def initialize(gem_file = nil)
         @gem_file = gem_file
       end
@@ -67,25 +67,12 @@ module AgentCouncil
         version = ReleaseMetadata.version_from(
           ROOT.join('lib/agent_council/version.rb').read(encoding: 'UTF-8')
         ) or Release.abort_with('Could not read the version from lib/agent_council/version.rb')
-        name = "agent-council-#{version}.gem"
-        root_gem = ROOT.join(name)
-        pkg_gem = ROOT.join('pkg', name)
+        relative_path = ReleaseMetadata.release_gem_path(version)
+        release_gem = ROOT.join(relative_path)
+        return release_gem if release_gem.file?
 
-        if root_gem.file?
-          if pkg_gem.file? && pkg_gem.mtime > root_gem.mtime
-            warn("NOTE: Using repository-root #{name} (the artifact built by bin/pre-release-check), " \
-                 "even though pkg/#{name} is newer. Pass an explicit path to test pkg/#{name}.")
-          end
-          return root_gem
-        end
-
-        if pkg_gem.file?
-          warn("NOTE: #{name} not found in repository root; falling back to pkg/#{name}.")
-          return pkg_gem
-        end
-
-        Release.abort_with("#{name} not found in the repository root or pkg/; run bin/pre-release-check " \
-                           "(or rake build) first, or pass a gem path: rake 'release:smoke_test[path.gem]'")
+        Release.abort_with("#{relative_path} not found; run bin/pre-release-check first, " \
+                           "or pass a gem path: rake 'release:smoke_test[path.gem]'")
       end
 
       private def gem_spec(gem_file)

@@ -4,6 +4,13 @@ require 'spec_helper'
 require_relative '../../scripts/release/release_metadata'
 
 RSpec.describe AgentCouncil::Release::ReleaseMetadata do
+  describe '.release_gem_path' do
+    it 'returns the relative path under pkg/release/' do
+      expect(described_class.release_gem_path('0.4.0'))
+        .to eq(Pathname.new('pkg/release/agent-council-0.4.0.gem'))
+    end
+  end
+
   describe '.valid_version?' do
     it 'accepts standard and RubyGems prerelease versions' do
       %w[0.4.0 1.2.3 0.4.0.pre 0.4.0.pre.1 1.0.0.rc1].each do |ver|

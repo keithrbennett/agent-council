@@ -52,7 +52,7 @@ module AgentCouncil
           build_gem!
           puts '✓ Gem built successfully'
 
-          puts "\nBuild complete! #{@gem_file.basename} is the authoritative artifact; do not rebuild it."
+          puts "\nBuild complete! #{@gem_relative_path} is the authoritative artifact; do not rebuild it."
           puts
           puts "  Built from commit: #{@head_sha}"
           puts "  SHA256: #{@gem_sha256}"
@@ -62,7 +62,8 @@ module AgentCouncil
           puts '  bundle exec rake release:smoke_test'
           puts "  git tag -a #{@tag_name} -m 'Version #{@version}' #{@head_sha}"
           puts '  git push origin main --follow-tags'
-          puts "  gem push #{@gem_file.basename}"
+          puts "  sha256sum #{@gem_relative_path}   # macOS: shasum -a 256 #{@gem_relative_path}"
+          puts "  gem push #{@gem_relative_path}"
           puts
           puts 'Then draft the GitHub release via the web UI.'
         end
@@ -234,9 +235,12 @@ module AgentCouncil
       end
 
       private def build_gem!
-        @gem_file = ROOT.join("agent-council-#{@version}.gem")
+        @gem_relative_path = ReleaseMetadata.release_gem_path(@version)
+        @gem_file = ROOT.join(@gem_relative_path)
+        FileUtils.mkdir_p(@gem_file.dirname)
         FileUtils.rm_f(@gem_file)
-        run_command(%w[gem build agent-council.gemspec], print_output: true)
+        run_command(['gem', 'build', 'agent-council.gemspec', '--output', @gem_relative_path.to_s],
+          print_output: true)
         Release.abort_with("Gem file #{@gem_file} not found after build.") unless @gem_file.exist?
         @gem_sha256 = Digest::SHA256.file(@gem_file).hexdigest
       end

@@ -21,7 +21,7 @@ Use `bin/pre-release-check --rerun-ci` to force fresh CI and security runs even 
 HEAD already passed. After dispatching, the script polls for up to about five minutes
 for the new run to appear in GitHub's run list, then watches it to completion.
 
-The script then builds `agent-council-<VERSION>.gem` once and prints the commit SHA
+The script then builds `pkg/release/agent-council-<VERSION>.gem` once and prints the commit SHA
 it was built from and the gem's SHA256. That gem file is the authoritative release
 artifact; do not rebuild it after tagging. Tagging, pushing, and `gem push` remain
 manual steps.
@@ -71,8 +71,9 @@ git push origin main
 bin/pre-release-check
 ```
 
-Note the build commit SHA and SHA256 it prints. The `agent-council-$VERSION.gem`
-file it produces is the authoritative release artifact.
+Note the build commit SHA and SHA256 it prints. The `pkg/release/agent-council-$VERSION.gem`
+file it produces is the authoritative release artifact (kept under `pkg/release/` so
+`rake build` and `rake install` in `pkg/` cannot overwrite it).
 
 - [ ] **Smoke-test the built gem**:
 
@@ -80,12 +81,12 @@ file it produces is the authoritative release artifact.
 bundle exec rake release:smoke_test
 ```
 
-This installs `agent-council-$VERSION.gem` (preferring the repository-root copy built by
-`bin/pre-release-check`, or falling back with a notice to `pkg/` from `rake build`) into a
-temporary isolated `GEM_HOME` (with `AGENT_COUNCIL_OPTS` unset and Bundler unbundled), prints
-the resolved path and SHA256, and verifies the installed `agent-council`, `agent-council-ps`,
-and `pi-models` executables as well as packaged docs, examples, and prompt templates. Pass a
-path explicitly if needed:
+This installs `pkg/release/agent-council-$VERSION.gem` (built by `bin/pre-release-check`)
+into a temporary isolated `GEM_HOME` (with `AGENT_COUNCIL_OPTS` unset and Bundler
+unbundled), prints the resolved path and SHA256, and verifies the installed
+`agent-council`, `agent-council-ps`, and `pi-models` executables as well as packaged docs,
+examples, and prompt templates. Pass a path explicitly if needed (for example, to test a
+gem built by `rake build`):
 `bundle exec rake "release:smoke_test[path/to/agent-council-$VERSION.gem]"`.
 
 ### 3. Tag and push
@@ -100,12 +101,12 @@ git push origin main --follow-tags
 
 ### 4. Publish gem
 
-Do not rebuild the gem after tagging. Optionally confirm the SHA256 matches what
+Do not rebuild the gem after tagging. Confirm the SHA256 matches what
 `bin/pre-release-check` printed:
 
 ```bash
-sha256sum "agent-council-$VERSION.gem"   # macOS: shasum -a 256 "agent-council-$VERSION.gem"
-gem push "agent-council-$VERSION.gem"
+sha256sum "pkg/release/agent-council-$VERSION.gem"   # macOS: shasum -a 256 "pkg/release/agent-council-$VERSION.gem"
+gem push "pkg/release/agent-council-$VERSION.gem"
 ```
 
 Verify the new version appears on https://rubygems.org/gems/agent-council.

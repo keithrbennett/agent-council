@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'pathname'
+
 module AgentCouncil
   module Release
     def self.abort_with(message)
@@ -21,6 +23,11 @@ module AgentCouncil
         /^## v?(?<version>\d+\.\d+\.\d+(?:\.[0-9A-Za-z]+)*)[ \t]+\(\d{4}-\d{2}-\d{2}\)(?:[ \t]+[^\r\n]*)?\r?$/
       SECTION_HEADING = /^##(?:[ \t]|$)/
       UNRELEASED_PLACEHOLDER = '_No entries yet._'
+      RELEASE_GEM_DIR = Pathname.new('pkg/release').freeze
+
+      def self.release_gem_path(version)
+        RELEASE_GEM_DIR.join("agent-council-#{version}.gem")
+      end
 
       # A version is valid only if RubyGems accepts it AND Gem::Version#to_s reproduces it
       # verbatim. #to_s is what `gem build` uses for the built gem's filename, so this ensures

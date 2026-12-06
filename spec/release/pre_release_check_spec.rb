@@ -38,8 +38,8 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
         ''
       when %w[git rev-parse --abbrev-ref HEAD] then 'main'
       when %w[git rev-parse HEAD], %w[git rev-parse origin/main] then head_sha
-      when %w[gem build agent-council.gemspec]
-        tmp_root.join('agent-council-0.4.0.gem').write('fake-gem-bytes')
+      when %w[gem build agent-council.gemspec --output pkg/release/agent-council-0.4.0.gem]
+        tmp_root.join('pkg/release/agent-council-0.4.0.gem').write('fake-gem-bytes')
         ''
       else
         if cmd[0..2] == %w[gh run list] && cmd.include?('ci.yml')
@@ -65,10 +65,14 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
         '✓ Tag v0.4.0 does not yet exist',
         '✓ GitHub Actions CI passed',
         '✓ Gem built successfully',
+        'Build complete! pkg/release/agent-council-0.4.0.gem is the authoritative artifact; ' \
+        'do not rebuild it.',
         "Built from commit: #{head_sha}",
         'bundle exec rake release:smoke_test',
         "git tag -a v0.4.0 -m 'Version 0.4.0' #{head_sha}",
-        'gem push agent-council-0.4.0.gem'
+        'sha256sum pkg/release/agent-council-0.4.0.gem   ' \
+        '# macOS: shasum -a 256 pkg/release/agent-council-0.4.0.gem',
+        'gem push pkg/release/agent-council-0.4.0.gem'
       )
     ).to_stdout
   end
@@ -222,8 +226,8 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
       when %w[git status --porcelain], %w[git fetch origin --tags], ['git', 'tag', '-l', 'v0.4.0'] then ''
       when %w[git rev-parse --abbrev-ref HEAD] then 'main'
       when %w[git rev-parse HEAD], %w[git rev-parse origin/main] then head_sha
-      when %w[gem build agent-council.gemspec]
-        tmp_root.join('agent-council-0.4.0.gem').write('fake-gem-bytes')
+      when %w[gem build agent-council.gemspec --output pkg/release/agent-council-0.4.0.gem]
+        tmp_root.join('pkg/release/agent-council-0.4.0.gem').write('fake-gem-bytes')
         ''
       else
         case cmd[0..2]
@@ -294,8 +298,8 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
       when %w[git status --porcelain], %w[git fetch origin --tags], ['git', 'tag', '-l', 'v0.4.0'] then ''
       when %w[git rev-parse --abbrev-ref HEAD] then 'main'
       when %w[git rev-parse HEAD], %w[git rev-parse origin/main] then head_sha
-      when %w[gem build agent-council.gemspec]
-        tmp_root.join('agent-council-0.4.0.gem').write('fake-gem-bytes')
+      when %w[gem build agent-council.gemspec --output pkg/release/agent-council-0.4.0.gem]
+        tmp_root.join('pkg/release/agent-council-0.4.0.gem').write('fake-gem-bytes')
         ''
       else
         case cmd[0..2]
@@ -359,7 +363,7 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
       when %w[git rev-parse HEAD]
         rev_parse_calls += 1
         rev_parse_calls == 1 ? head_sha : other_sha
-      when %w[gem build agent-council.gemspec]
+      when ->(c) { c[0..1] == %w[gem build] }
         raise 'Should not build after HEAD moved'
       else
         cmd[0..2] == %w[gh run list] ? runs : raise("Unexpected command: #{cmd.inspect}")
@@ -383,7 +387,7 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
       when %w[git rev-parse origin/main]
         remote_calls += 1
         remote_calls == 1 ? head_sha : remote_sha
-      when %w[gem build agent-council.gemspec]
+      when ->(c) { c[0..1] == %w[gem build] }
         raise 'Should not build after origin/main moved'
       else
         cmd[0..2] == %w[gh run list] ? runs : raise("Unexpected command: #{cmd.inspect}")
