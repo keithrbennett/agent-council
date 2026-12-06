@@ -118,17 +118,20 @@ RSpec.describe 'agent-council end to end' do
   def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   # Each run starts a JVM for agent-council on JRuby, which under load (e.g.
-  # several suites at once) can take several times as long.
-  def timeout_scale = RUBY_ENGINE == 'jruby' ? 4 : 1
+  # several suites at once or a busy CI runner) can take several times as long.
+  def timeout_scale = RUBY_ENGINE == 'jruby' ? 6 : 1
 
   # How long run_council lets agent-council take, before scaling.
   def exit_timeout = 15
 
   # scale: 1 for waits agent-council's speed doesn't affect.
-  def wait_until(timeout, what, scale: timeout_scale)
+  def wait_until(timeout, what, scale: timeout_scale, detail: nil)
     deadline = monotonic_now + (timeout * scale)
     until yield
-      raise "timed out waiting for #{what}" if monotonic_now > deadline
+      if monotonic_now > deadline
+        extra = detail&.call
+        raise ["timed out waiting for #{what}", extra].compact.join("\n")
+      end
 
       sleep 0.05
     end
@@ -159,10 +162,21 @@ RSpec.describe 'agent-council end to end' do
     status = nil
     begin
       if block_given?
-        wait_until(10, 'agents to start') { Dir.children(started_dir).size == started }
+        wait_until(10, 'agents to start', detail: -> {
+          "started #{Dir.children(started_dir).size}/#{started}\n#{output_report}"
+        }) do
+          if (status = Process.wait2(pid, Process::WNOHANG)&.last)
+            raise "agent-council exited early (#{status}) waiting for agents to start " \
+                  "(started #{Dir.children(started_dir).size}/#{started})\n#{output_report}"
+          end
+
+          Dir.children(started_dir).size == started
+        end
         yield pid
       end
-      wait_until(exit_timeout, 'agent-council to exit') { status = Process.wait2(pid, Process::WNOHANG)&.last }
+      wait_until(exit_timeout, 'agent-council to exit', detail: -> { output_report }) do
+        status = Process.wait2(pid, Process::WNOHANG)&.last
+      end
       exited_at << monotonic_now
       survivors.replace(agents_alive_after(2))
     ensure

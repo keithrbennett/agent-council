@@ -22,6 +22,9 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - run: bundle exec rspec
+        env:
+          # Speed up the ~43 short-lived JVMs end_to_end_spec spawns on JRuby.
+          JRUBY_OPTS: ${{ startsWith(matrix.ruby, 'jruby') && '--dev' || '' }}
 
   # The jobs above run on Linux. This one runs the suite on macOS, where
   # ps's output, lsof (macOS has no /proc), signals and process groups, and
