@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## 0.8.0 (2026-12-07)
+
 - **An eighth harness: Cursor Agent CLI (`harness: cursor`).** Agents (and
   the consolidator) can now run under the
   [Cursor Agent CLI](https://cursor.com/docs/cli/overview) `agent` command
