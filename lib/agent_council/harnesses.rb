@@ -16,12 +16,13 @@ require_relative 'harnesses/antigravity_harness'
 require_relative 'harnesses/omp_harness'
 require_relative 'harnesses/copilot_harness'
 require_relative 'harnesses/cursor_harness'
+require_relative 'harnesses/muse_harness'
 
 module AgentCouncil
   module Harnesses
     BY_NAME = [
       PiHarness, ClaudeCodeHarness, CodexHarness, OpenCodeHarness, AntigravityHarness, OmpHarness,
-      CopilotHarness, CursorHarness
+      CopilotHarness, CursorHarness, MuseHarness
     ].to_h do |harness|
       [harness::NAME, harness]
     end.freeze

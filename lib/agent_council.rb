@@ -178,7 +178,7 @@ module AgentCouncil
     # (node's compile cache, say). That must not surface as an error.
     harness = Harnesses.class_for(agent)
     scratch_dir = Dir.mktmpdir('agent-council-')
-    argv = harness.argv(provider, model)
+    argv = harness.argv(provider, model) + harness.prompt_argv(scratch_dir, prompt)
     env = agent_env(scratch_dir, harness)
     stdin = harness.stdin_data(prompt)
     (stdout, stderr, status), elapsed = timed do
@@ -251,8 +251,8 @@ module AgentCouncil
   # from doing, or errors it hit without failing (see
   # ClaudeCodeHarness.warnings, CodexHarness.warnings,
   # OpenCodeHarness.warnings, AntigravityHarness.warnings,
-  # OmpHarness.warnings, CopilotHarness.warnings, and
-  # CursorHarness.warnings), which a report
+  # OmpHarness.warnings, CopilotHarness.warnings,
+  # CursorHarness.warnings, and MuseHarness.warnings), which a report
   # may lack, or which may be why the agent failed. Advisory only: failing to read them must not
   # fail an agent whose report is saved, so that becomes a warning too.
   # Each is a plain_line, so wherever it goes (console, report, run.json,

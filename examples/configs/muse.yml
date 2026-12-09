@@ -1,0 +1,17 @@
+# Sample Meta Muse Code ensemble: runs under your own `muse` setup (`muse login`,
+# `META_API_KEY`, or `~/.config/muse/auth.json` — see "Choosing a harness" in the
+# README). `muse exec`'s `--provider` only selects `meta` vs `echo`, so `provider`
+# only labels the agent in reports and filenames. List available models with
+# `muse exec --list-models`.
+agents:
+  - harness: muse
+    provider: meta
+    model: muse-spark-1.3
+  - harness: muse
+    provider: meta
+    model: muse-spark-1.2
+
+consolidator:
+  harness: muse
+  provider: meta
+  model: muse-spark-1.3

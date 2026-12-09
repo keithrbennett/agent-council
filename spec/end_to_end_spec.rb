@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 # End-to-end runs of exe/agent-council against a fake `pi` (and, for other
-# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or
-# `agent`; see write_fake_claude, write_fake_codex, write_fake_opencode,
-# write_fake_agy, write_fake_omp, write_fake_copilot, and write_fake_cursor),
-# mostly for Ctrl-C:
+# harnesses, a fake `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`,
+# `agent`, or `muse`; see write_fake_claude, write_fake_codex,
+# write_fake_opencode, write_fake_agy, write_fake_omp, write_fake_copilot,
+# write_fake_cursor, and write_fake_muse), mostly for Ctrl-C:
 # SIGINT goes to agent-council's whole process group, as a terminal sends it.
 # Agents run in process groups of their own, so they should get only the
 # SIGTERM agent-council sends them; a fake pi that gets SIGINT records it.
@@ -904,6 +904,84 @@ RSpec.describe 'agent-council end to end' do
     expect(run['analysts'].first['usage'])
       .to eq('input' => 1200, 'output' => 250, 'cache_read' => 300, 'cache_write' => 0)
     expect(run['analysts'].first['warnings']).to eq(['Cursor Agent refused 1 tool call: shell (pwd)'])
+    expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
+  end
+
+  # A fake `muse`. Saves its argv (NUL-delimited) to bin_dir/muse_argv_<model>,
+  # copies the --prompt-file contents to bin_dir/muse_prompt_<model>, and saves
+  # stdin to bin_dir/muse_stdin_<model>, then answers by model: split with a
+  # split report, anything else with a plain one (plus a rejected bash call).
+  def write_fake_muse
+    stream = ->(text, rejected: false) do
+      events = []
+      if rejected
+        events << { payload_type: 'run.output.delta',
+                    payload:      { kind: 'run_output_delta', text: 'Checking...' } }
+        events << { payload_type: 'task.lifecycle.proposed',
+                    payload:      { event: { kind: 'proposed', task_id: 't1', task_kind: 'tool.bash' } } }
+        events << { payload_type: 'task.lifecycle.rejected',
+                    payload:      { event: { kind: 'rejected', task_id: 't1', reason: 'needs approval' } } }
+        events << { payload_type: 'tool.result',
+                    payload:      { kind: 'tool_result', text: 'tool denied: needs approval' } }
+      end
+      events << { payload_type: 'run.output.delta', payload: { kind: 'run_output_delta', text: text } }
+      events << { payload_type: 'run.usage',
+                  payload:      { kind:   'run_usage',
+                                  models: [{ model: 'm1', input_tokens: 1500, cached_tokens: 300,
+                                             output_tokens: 250, reasoning_tokens: 50 }] } }
+      events << { payload_type: 'run.terminal.completed',
+                  payload:      { kind: 'run_terminal', terminal: 'completed', reason: nil,
+                                  text: rejected ? "Checking...#{text}" : text } }
+      events.map { |event| JSON.generate(event) }.join("\n")
+    end
+    write_executable('muse', <<~SH)
+      model=; prompt_file=; prev=
+      for arg in "$@"; do
+        [ "$prev" = --model ] && model=$arg
+        [ "$prev" = --prompt-file ] && prompt_file=$arg
+        prev=$arg
+      done
+      printf '%s\\0' "$@" >"#{bin_dir}/muse_argv_$model"
+      [ -n "$prompt_file" ] && cp "$prompt_file" "#{bin_dir}/muse_prompt_$model"
+      cat >"#{bin_dir}/muse_stdin_$model"
+      case $model in
+        split) echo '#{stream.call(split_answer)}' ;;
+        *) echo '#{stream.call('Muse answer.', rejected: true)}' ;;
+      esac
+    SH
+  end
+
+  it 'runs muse agents, the consolidator included' do
+    write_fake_muse
+    entry = { 'harness' => 'muse', 'provider' => 'meta' }
+    config = { 'agents' => [entry.merge('model' => 'm1')], 'consolidator' => entry.merge('model' => 'split') }
+    File.write(File.join(work_dir, 'config.yml'), YAML.dump(config))
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    %w[m1 split].each do |model|
+      argv = File.read(File.join(bin_dir, "muse_argv_#{model}")).split("\0")
+      expect(argv.first).to eq('exec')
+      expect(argv).to include('--json', '--no-session-log',
+        '--disable-request-user-input', '--disable-reminders')
+      expect(argv.each_cons(2)).to include(['--model', model])
+      expect(argv).not_to include('--disable-write', '--trust-workspace', '--disable-approval',
+        '--disable-sandbox', '--yolo')
+      expect(File.read(File.join(bin_dir, "muse_stdin_#{model}"))).to eq('')
+    end
+    prompt = File.read(File.join(bin_dir, 'muse_prompt_m1'))
+    expect(prompt).to start_with(AgentCouncil::Harnesses.scaffold_text)
+    expect(prompt).to include('Question?')
+    fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_muse_*').first))
+    expect(fields.values_at('harness', 'provider', 'model')).to eq(%w[muse meta m1])
+    expect(body).to include('Muse answer.')
+    expect(body).not_to include('Checking...')
+    expect(reports('*_consolidated_muse_meta_split_findings.md').size).to eq(1), output_report
+    run = JSON.parse(File.read(reports('run.json').first))
+    expect(run['analysts'].first['usage'])
+      .to eq('input' => 1200, 'output' => 250, 'cache_read' => 300, 'cache_write' => 0)
+    expect(run['analysts'].first['warnings']).to eq(['Muse refused 1 tool call: bash'])
     expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
   end
 

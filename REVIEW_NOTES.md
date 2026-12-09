@@ -215,6 +215,42 @@ step, as Claude Code's project settings do. The README states this.
   terminal `result` event, with no USD cost (`known_cost` treats Cursor
   runs as unknown cost, like Codex and Antigravity).
 
+## Accepted risk: Meta Muse Code (`muse`) scaffolding, prompt file, trust, and permissions
+
+- **Scaffolding is prepended to a scratch prompt file.** `muse exec` has no
+  `--append-system-prompt` flag and does not read prompts from stdin (it
+  reserves stdin for `--api-key-stdin` and exits 2 with `missing prompt` if
+  neither a prompt argument nor `--prompt-file` is given), so
+  `MuseHarness.prompt_argv` writes `Harnesses.scaffold_text` plus the prompt
+  to a temporary file inside the agent's scratch directory and passes
+  `--prompt-file <path>` (removed with the scratch directory when the agent
+  finishes).
+- **Built-in write tools are kept; writes follow Muse's sandbox and approvals.**
+  `MuseHarness` passes `--disable-request-user-input`, `--disable-reminders`,
+  and `--no-session-log` (ephemeral, no persisted session logs), but does not
+  pass `--disable-write`: with `muse` `1.4.28`, `--disable-write` causes
+  Meta's backend to reject `muse-ember-1.1` with `model \`muse-ember-1.1\`
+  does not exist or you lack access`. It passes neither `--trust-workspace`,
+  `--disable-approval`, `--disable-sandbox`, nor `--yolo`, so workspace trust
+  (untrusted repositories skip `AGENTS.md` and project `.mcp.json` unless
+  trusted), approval policy, approval judge, and OS sandboxing stay governed
+  by the user's Muse Code configuration and defaults. Refused tool calls
+  (`task.lifecycle.rejected` for `tool.*` tasks) are surfaced by
+  `MuseHarness.warnings`.
+- **No USD cost is reported and child-agent tokens are excluded.** `run.usage`
+  reports `input_tokens` (including `cached_tokens`), `cached_tokens`,
+  `output_tokens` (including `reasoning_tokens`), and `reasoning_tokens` per
+  model, with no USD cost (`known_cost` treats Muse runs as unknown cost, like
+  Codex, Antigravity, and Cursor Agent). `--disable-reminders` avoids spawning
+  reminder child agents whose tokens would be omitted (`children_included: false`);
+  any other delegated subagents' tokens would likewise be omitted from `run.usage`.
+- **`TMPDIR` inside the analyzed workspace.** `muse` refuses to start if the
+  agent's `TMPDIR` resolves inside the analyzed workspace. Because `run_agent`
+  creates the scratch directory via `Dir.mktmpdir` (which inherits the user's
+  `TMPDIR`), this only affects users who explicitly set `TMPDIR` inside the
+  repository being analyzed; `MuseHarness.exit_detail` surfaces Muse's error
+  directly.
+
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 
 The harness sets `OPENCODE_CONFIG_CONTENT` for its own settings rather

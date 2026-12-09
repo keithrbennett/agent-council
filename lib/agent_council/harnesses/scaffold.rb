@@ -2,14 +2,14 @@
 
 # AgentCouncil::Harnesses.scaffold_text — the read-only scaffolding every
 # harness gives its agents (appended to the system prompt, or prepended to
-# the user message for Antigravity, Copilot, and Cursor Agent). Required by Harness
+# the user message for Antigravity, Copilot, Cursor Agent, and Muse Code). Required by Harness
 # (harnesses/harness.rb), so each harness has it without the harness
 # registry (lib/agent_council/harnesses.rb), which requires the harnesses.
 
 module AgentCouncil
   module Harnesses
     # Scaffolding given to every harness's agents (appended to the system
-    # prompt, or prepended to the user message for Antigravity, Copilot, and Cursor Agent), identical for
+    # prompt, or prepended to the user message for Antigravity, Copilot, Cursor Agent, and Muse Code), identical for
     # every agent. It names the scratch dir as $TMPDIR, not by path: Claude
     # Code's sandbox makes the dir itself read-only and points TMPDIR at a
     # writable dir inside it.

@@ -290,6 +290,16 @@ RSpec.describe AgentCouncil::Ps do
     expect(described_class.model_label(agent)).to eq('composer-2.5')
   end
 
+  it 'identifies a muse agent (launcher or muse-bin-* binary) and reads its model' do
+    launcher = entry('muse exec --json --no-session-log --disable-reminders --model muse-spark-1.3')
+    expect(described_class.harness_name(launcher)).to eq('muse')
+    expect(described_class.model_label(launcher)).to eq('muse-spark-1.3')
+
+    binary = entry('/home/u/.local/share/muse/muse-bin-1.4.28-R10562.1 exec --json --model muse-ember-1.1')
+    expect(described_class.harness_name(binary)).to eq('muse')
+    expect(described_class.model_label(binary)).to eq('muse-ember-1.1')
+  end
+
   it 'reads --provider and --model from a command line that names no harness' do
     expect(described_class.model_label(entry('node cli.js -p --model m'))).to eq('m')
   end

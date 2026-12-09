@@ -2,7 +2,26 @@
 
 ## Unreleased
 
-_No entries yet._
+- **A ninth harness: Meta Muse Code (`harness: muse`).** Agents (and the
+  consolidator) can now run under Meta's Muse Code CLI (`muse`, tested with
+  `1.4.28`), using whatever
+  credentials (`muse login`, `META_API_KEY`, or `~/.config/muse/auth.json`)
+  `muse` would at your terminal. `provider` is label-only and `model` is
+  passed to `--model` (list models with `muse exec --list-models`). Runs
+  invoke `muse exec --json --no-session-log --disable-request-user-input
+  --disable-reminders --model MODEL --prompt-file <path>`, writing the
+  shared read-only scaffolding plus prompt to a temporary
+  file in the agent's scratch directory (`Harness.prompt_argv`, since
+  `muse exec` reserves stdin for `--api-key-stdin`). Neither
+  `--trust-workspace` nor `--disable-approval`/`--disable-sandbox`/`--yolo` is
+  passed, so workspace trust, approval policy, approval judge, and OS
+  sandboxing stay governed by the user's Muse Code configuration and defaults;
+  refused tool calls (`task.lifecycle.rejected` for `tool.*` tasks) surface as
+  warnings. `final_response` joins `run.output.delta` events after the last
+  tool boundary rather than reading `run.terminal.completed`'s `payload.text`
+  (which concatenates pre-tool narration without a separator), and `usage`
+  reads `run.usage`'s `models` array (subtracting `cached_tokens` from
+  `input_tokens`, keeping `output_tokens`, with no USD cost).
 
 ## 0.8.0 (2026-12-07)
 
