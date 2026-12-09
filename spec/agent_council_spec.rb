@@ -909,7 +909,7 @@ RSpec.describe AgentCouncil do
           'agents' entry #2 in config.yml is missing 'harness' and 'provider'
           'agents' entry #3 in config.yml is missing 'provider'
           'consolidator' in config.yml is missing 'harness'
-          Every entry needs 'harness', 'provider', and 'model' (harness: pi, claude, codex, opencode, agy, omp, copilot, cursor).
+          Every entry needs 'harness', 'provider', and 'model' (harness: pi, claude, codex, opencode, agy, omp, copilot, cursor, muse).
         ERR
       expect(File).not_to exist('agent-council-reports')
     end
@@ -921,7 +921,7 @@ RSpec.describe AgentCouncil do
       File.write('config.yml', YAML.dump('agents' => [harnessless, harnessless.dup]))
       expect { described_class.main(['p_prompt.md', 'config.yml']) }
         .to raise_error(SystemExit)
-        .and output(a_string_ending_with("cursor).\n#{described_class::MISSING_HARNESS_HINT}\n"))
+        .and output(a_string_ending_with("muse).\n#{described_class::MISSING_HARNESS_HINT}\n"))
         .to_stderr
     end
 
@@ -2248,14 +2248,14 @@ RSpec.describe AgentCouncil do
       expect(described_class.entry_error('oops')).to end_with(', but is a string')
       expect(described_class.entry_error([entry])).to eq(
         "must be a mapping giving 'harness', 'provider', and 'model' " \
-        '(harness: pi, claude, codex, opencode, agy, omp, copilot, cursor), but is a list'
+        '(harness: pi, claude, codex, opencode, agy, omp, copilot, cursor, muse), but is a list'
       )
     end
 
     it 'names a value that is not a string, and its kind' do
       expect(described_class.entry_error(entry.merge('model' => 2026, 'harness' => false))).to eq(
         "gives 'harness' as a boolean, false, not a string " \
-        '(known: pi, claude, codex, opencode, agy, omp, copilot, cursor); ' \
+        '(known: pi, claude, codex, opencode, agy, omp, copilot, cursor, muse); ' \
         "gives 'model' as a number, 2026, not a string (quote it)"
       )
     end
@@ -2271,7 +2271,7 @@ RSpec.describe AgentCouncil do
     it 'reports an unknown harness along with the other problems' do
       expect(described_class.entry_error({ 'harness' => 'nope', 'model' => 'm' })).to eq(
         "is missing 'provider'; names an unknown harness, \"nope\" " \
-        '(known: pi, claude, codex, opencode, agy, omp, copilot, cursor)'
+        '(known: pi, claude, codex, opencode, agy, omp, copilot, cursor, muse)'
       )
     end
 

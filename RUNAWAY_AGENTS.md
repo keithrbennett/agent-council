@@ -135,7 +135,7 @@ working, only slowly. A coding assistant can help tell which.
 
 `agent-council-ps` tells you which process to look at. A coding
 assistant that can run shell commands, such as Claude Code, Codex,
-OpenCode, Antigravity, OhMyPi, Copilot, Cursor Agent, or pi, can look further: paste that output and ask. For
+OpenCode, Antigravity, OhMyPi, Copilot, Cursor Agent, Muse Code, or pi, can look further: paste that output and ask. For
 example, one OpenCode agent reviewing a commit was still running after
 37 minutes, long after the others had finished:
 
@@ -193,7 +193,7 @@ agents always save conversations under
 `~/.gemini/antigravity-cli/conversations/`, Copilot agents save
 session state under `~/.copilot/session-state/`, and Cursor Agent
 persists chat sessions under `~/.cursor/`. pi, OhMyPi, Claude
-Code, and Codex agents save no session, so for them an assistant can
+Code, Codex, and Muse Code (`--no-session-log`) agents save no session, so for them an assistant can
 see the process and the commands it runs, but not the conversation.
 
 Having seen the diagnosis, you can stop the agent yourself (see
@@ -220,13 +220,14 @@ kill -TERM -48212
 ```
 
 The stopped agent is listed under `Finished Agents:` as failed, with a
-reason such as `pi was stopped by SIGTERM`, and the run goes on as
+reason such as `pi was stopped by SIGTERM` (or, for Muse Code, which
+catches the signal and exits 143, `muse exited 143: stopped by SIGTERM`), and the run goes on as
 usual: it's recorded as failed in `run.json`, and the consolidator
 still runs on the other agents' reports. Its usage is what its output
 had reported by then, which may be little or nothing.
 
 - **The commands it started.** pi, Claude Code, Codex, and Antigravity
-  stop them on SIGTERM (OhMyPi's, Copilot's, and Cursor Agent's behavior is not yet observed). OpenCode doesn't, and may not exit at all (it didn't within
+  stop them on SIGTERM (OhMyPi's, Copilot's, Cursor Agent's, and Muse Code's behavior is not yet observed). OpenCode doesn't, and may not exit at all (it didn't within
   5 seconds in a check with 1.19.6); `kill -KILL -48212` then stops it,
   but not its commands, which run in process groups of their own and
   are left running.

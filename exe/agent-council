@@ -20,6 +20,8 @@
 #                                              GitHub Copilot-specific behavior (CopilotHarness)
 #   lib/agent_council/harnesses/cursor_harness.rb
 #                                              Cursor Agent-specific behavior (CursorHarness)
+#   lib/agent_council/harnesses/muse_harness.rb
+#                                              Meta Muse Code-specific behavior (MuseHarness)
 #
 # Usage, options, and AGENT_COUNCIL_OPTS: agent-council -h, and the README.
 

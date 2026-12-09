@@ -36,10 +36,26 @@ module AgentCouncil
         self::NAME
       end
 
+      # Whether a running process's command basename belongs to this harness
+      # (used by agent-council-ps when a launcher execs a differently named
+      # binary, e.g. MuseHarness matching `muse-bin-*`); by default exact
+      # match on executable.
+      def self.process_name?(basename)
+        basename == executable
+      end
+
       # The command line for one agent, starting with executable. The prompt
-      # isn't in it; run_agent pipes it to stdin.
+      # isn't in it; run_agent pipes it to stdin (or appends prompt_argv for
+      # harnesses that read prompts from a file instead of stdin).
       def self.argv(_provider, _model)
         raise_undefined(:argv)
+      end
+
+      # Additional arguments appended to argv for passing the prompt (for
+      # harnesses whose CLI cannot read prompts from stdin and instead takes
+      # a prompt file written into scratch_dir); by default none.
+      def self.prompt_argv(_scratch_dir, _prompt)
+        []
       end
 
       # The variables the agent's process needs beyond TMPDIR, which

@@ -18,10 +18,17 @@ RSpec.describe AgentCouncil::Harnesses::Harness do
     end
   end
 
-  it 'gives no variables, no warnings, and the prompt unchanged on stdin by default' do
+  it 'gives no variables, no prompt_argv, no warnings, and the prompt unchanged on stdin by default' do
     expect(described_class.env('/scratch')).to eq({})
+    expect(described_class.prompt_argv('/scratch', 'hello')).to eq([])
     expect(described_class.stdin_data('hello')).to eq('hello')
     expect(described_class.warnings('')).to eq([])
+  end
+
+  it 'matches only its own executable name in process_name? by default' do
+    harness = stub_const('NamedHarness', Class.new(described_class) { const_set(:NAME, 'demo') })
+    expect(harness.process_name?('demo')).to be(true)
+    expect(harness.process_name?('demo-bin-1')).to be(false)
   end
 
   it "explains a nonzero exit by stderr's first nonblank line by default" do

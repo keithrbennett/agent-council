@@ -1,8 +1,7 @@
 # Review Notes
 
-Findings raised by code review — including multi-agent review via this
-tool itself (`pi` provider routes like `kimi-coding`, `openai-codex`,
-`opencode-go`) — that were considered and don't need to be raised again.
+Findings raised by code review, including multi-agent review via this
+tool itself, that were considered and don't need to be raised again.
 Two kinds of entry live here:
 
 - **Accepted risk**: a real issue, deliberately left unaddressed. Not a
@@ -61,9 +60,9 @@ remove this entry.
 
 Every harness loads the MCP servers it would load interactively, so an
 agent can reach a server that writes (posts, comments, changes tickets
-or records), Codex's apps connectors (GitHub and others) included:
-agent-council no longer passes `--disable apps`. For pi agents only the scaffolding's rule against acting
-outside the machine holds them back, and likewise for OpenCode agents,
+or records), Codex's apps connectors (GitHub and others) included.
+For pi agents only the scaffolding's rule against acting outside the
+machine holds them back, and likewise for OpenCode agents,
 whose MCP tools need no permission by default, and OhMyPi agents under
 `omp`'s default `tools.approvalMode: yolo`; Claude Code, Codex, and
 Antigravity agents run an MCP tool only if the user's settings or config
@@ -153,11 +152,10 @@ step, as Claude Code's project settings do. The README states this.
 
 ## Accepted risk: GitHub Copilot (`copilot`) scaffolding, permissions, sessions, and usage
 
-- **Scaffolding is prepended to the user prompt.** `copilot` has no
-  `--append-system-prompt` flag (and `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`
-  did not load a scratch `AGENTS.md` in live testing with 1.0.67), so
-  `CopilotHarness.stdin_data` prepends `Harnesses.scaffold_text` to the
-  prompt piped on stdin, as `AntigravityHarness` does.
+- **Scaffolding is prepended to the user prompt**, as for Antigravity:
+  `copilot` has no system-prompt flag, and
+  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` didn't load a scratch `AGENTS.md`
+  (checked with 1.0.67).
 - **`--allow-tool=shell` and `--deny-tool=write`; MCP and URLs stay
   governed by `copilot`.** `--allow-tool=shell` pre-approves shell
   commands for read-only investigation (matching `ClaudeCodeHarness`'s
@@ -186,10 +184,8 @@ step, as Claude Code's project settings do. The README states this.
 
 ## Accepted risk: Cursor Agent (`cursor`) scaffolding, read-only mode, trust, and sessions
 
-- **Scaffolding is prepended to the user prompt.** `agent` has no
-  `--append-system-prompt` flag, so `CursorHarness.stdin_data` prepends
-  `Harnesses.scaffold_text` to the prompt piped on stdin, as
-  `AntigravityHarness` and `CopilotHarness` do.
+- **Scaffolding is prepended to the user prompt**, as for Antigravity:
+  `agent` has no system-prompt flag.
 - **`--mode ask` does not hard-block `editToolCall` in `-p` mode.**
   Checked with `agent` `2026.10.22-27dcf5f`: `--mode ask` injects Cursor's
   Ask-mode read-only instructions into the model's system prompt and
@@ -215,21 +211,70 @@ step, as Claude Code's project settings do. The README states this.
   terminal `result` event, with no USD cost (`known_cost` treats Cursor
   runs as unknown cost, like Codex and Antigravity).
 
+## Accepted risk: Meta Muse Code (`muse`) scaffolding, prompt file, trust, and permissions
+
+- **Scaffolding is prepended to the user prompt**, as for Antigravity:
+  `muse exec` has no system-prompt flag. It doesn't read prompts from
+  stdin either, so the prompt goes in a file in the agent's scratch
+  directory, passed with `--prompt-file` (DESIGN.md §11).
+- **Built-in write tools are kept; writes follow Muse's sandbox and approvals.**
+  `MuseHarness` passes `--disable-request-user-input`, `--disable-reminders`,
+  and `--no-session-log` (ephemeral, no persisted session logs), but does not
+  pass `--disable-write`: with `muse` `1.4.28`, `--disable-write` causes
+  Meta's backend to reject the `muse-ember-1.0` and `muse-ember-1.1` models
+  with `model \`muse-ember-1.1\` does not exist or you lack access`
+  (repeatably; both run without it, and `muse-spark-1.2`, `muse-spark-1.3`,
+  and `muse-wonder-1.0` run with it; checked 2026-12-09). Passing it for
+  some models only would make a read-only posture depend on the model name
+  and on Meta's backend, so it is passed for none. It passes neither
+  `--trust-workspace`, `--disable-approval`, `--disable-sandbox`, nor
+  `--yolo`, so workspace trust
+  (untrusted repositories skip `AGENTS.md` and project `.mcp.json` unless
+  trusted), approval policy, approval judge, and OS sandboxing stay governed
+  by the user's Muse Code configuration and defaults. Refused tool calls
+  (`task.lifecycle.rejected` for `tool.*` tasks) are surfaced by
+  `MuseHarness.warnings`.
+- **Web tools and contributor mode follow the user's Muse settings.**
+  Neither `--disable-web-tools` nor `--contributor-mode` is passed, so a
+  Muse agent has the web tools (`web_search`, `web_fetch`) and the
+  contributor-mode setting the user's `muse` has at their terminal, as an
+  interactive session would.
+- **No USD cost is reported and child-agent tokens are excluded.** `run.usage`
+  reports `input_tokens` (including `cached_tokens`, as live council runs
+  bear out: their uncached remainder stays positive alongside millions of
+  cached tokens), `cached_tokens`,
+  `output_tokens` (including `reasoning_tokens`), and `reasoning_tokens` per
+  model, with no USD cost (`known_cost` treats Muse runs as unknown cost, like
+  Codex, Antigravity, and Cursor Agent). `--disable-reminders` avoids
+  spawning reminder child agents whose tokens would be omitted
+  (`children_included: false`); any other delegated subagents' tokens
+  would likewise be omitted from `run.usage`.
+- **A truncated answer is saved as the report.** When the answer stops at
+  the model's output-token limit, `muse` 1.4.28 says so on stderr
+  (`muse: the answer stopped at the model's output-token limit; it is
+  incomplete. Retry and ask for a shorter answer`), but agent-council reads
+  stderr only to explain a nonzero exit, and no equivalent marker in the
+  `--json` stream has been observed. So unlike pi, OpenCode, OhMyPi,
+  Antigravity, and Claude Code agents, a Muse agent whose answer was cut
+  off succeeds with the partial answer.
+- **A final turn without text fails the agent.** If the model's last turn
+  after a tool call gives no text, the agent fails with "the agent gave no
+  final message" rather than salvaging `run.terminal.completed`'s
+  `payload.text`, which would be earlier turns' narration glued together.
+  The same would happen if a tool boundary followed the final text in the
+  stream, which has not been observed.
+- **`TMPDIR` inside the Muse workspace.** With `--no-session-log`,
+  `muse` 1.4.28 refuses to start if `TMPDIR` is inside its working
+  directory or the repository containing it, which includes running
+  agent-council from `/`, or from `/tmp` where `TMPDIR` is unset (checked
+  2026-12-10 on Linux with the echo backend; without the flag, the same
+  setups start). The flag stays, so that agents don't leave session
+  logs. The README gives the workarounds, and the agent's failure shows
+  Muse's error.
+
 ## Non-issue: OpenCode replaces a user's OPENCODE_CONFIG_CONTENT
 
 The harness sets `OPENCODE_CONFIG_CONTENT` for its own settings rather
 than merging an inherited value, as the Codex harness's
 `developer_instructions` replaces the user's. A user can put the same
 settings in an OpenCode config file, which is merged.
-
-## Accepted risk: --consolidate leaves out provider-less agents of c60b7f8 runs
-
-c60b7f8 (unreleased) let a Claude Code entry omit `provider`, filling in
-`anthropic`; now every entry must give one, with no defaults. For a run
-made by that commit, `missing_agents` skips a config-copy agent without
-a provider (`labelable_entry?`), so the consolidator isn't told about it
-if it has no report, and `--consolidate` rejects such a consolidator.
-Only the maintainer's own pre-release runs can have such entries, and
-bringing back an `anthropic` fallback (or reading labels from
-`run.json`) for them would reintroduce a default. Fix by adding
-`provider: anthropic` to the run's config copy.

@@ -3,14 +3,14 @@
 This guide is for developers comfortable with the command line who have
 never used Ruby. It takes you from a bare machine to a working
 `agent-council` command. Already have Ruby 3.3+ (or JRuby 10+) and
-a harness CLI (`pi`, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, or Cursor Agent)? Just run `gem install agent-council`; see the
+a harness CLI (`pi`, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, or Meta Muse Code)? Just run `gem install agent-council`; see the
 [README](README.md#quick-start).
 
 ## 1. Prepare your system
 
 - **macOS and Linux:** any terminal works. Linux needs `curl` installed.
 - **Windows:** native Windows is **not supported**. Everything, including
-  Ruby, the harness CLIs you use (Pi, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, or any mix), and
+  Ruby, the harness CLIs you use (Pi, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, Meta Muse Code, or any mix), and
   agent-council, must be installed and run inside
   [WSL](https://learn.microsoft.com/windows/wsl/install) with Ubuntu. In
   an administrator PowerShell, run `wsl --install -d Ubuntu`, restart if
@@ -74,7 +74,7 @@ For other install methods and details, see the
 [Mise documentation](https://mise.jdx.dev/getting-started.html) and its
 [Ruby page](https://mise.jdx.dev/lang/ruby.html).
 
-## 3. Install a harness: Pi, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, or several
+## 3. Install a harness: Pi, OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, Meta Muse Code, or several
 
 agent-council drives AI models through a coding-agent harness, which
 each config entry names. Most samples use the
@@ -95,10 +95,11 @@ install the `opencode` CLI and add provider credentials with
 install the `agy` CLI and sign in interactively, for [OhMyPi](https://github.com/can1357/oh-my-pi):
 install the `omp` CLI and configure provider credentials with `omp login` or
 provider API keys, and for [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli):
-install the `copilot` CLI and authenticate with `copilot login` (or `COPILOT_GITHUB_TOKEN` / `GH_TOKEN`), and for [Cursor Agent CLI](https://cursor.com/docs/cli/overview):
-install the `agent` CLI, authenticate with `agent login` (or `CURSOR_API_KEY`), and run `agent` interactively once in the repository (or a parent directory) to grant workspace trust. Under WSL, install and authenticate each harness inside WSL. A
+install the `copilot` CLI and authenticate with `copilot login` (or `COPILOT_GITHUB_TOKEN` / `GH_TOKEN`), for [Cursor Agent CLI](https://cursor.com/docs/cli/overview):
+install the `agent` CLI, authenticate with `agent login` (or `CURSOR_API_KEY`), and run `agent` interactively once in the repository (or a parent directory) to grant workspace trust, and for [Meta Muse Code](https://developer.meta.com/ai/lp/muse-code/):
+install the `muse` CLI and authenticate with `muse login` (or `META_API_KEY`). Under WSL, install and authenticate each harness inside WSL. A
 config needs each harness only if some agent, or the consolidator, runs under
-it (`harness: pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or `cursor`).
+it (`harness: pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, `cursor`, or `muse`).
 
 ## 4. Install agent-council
 

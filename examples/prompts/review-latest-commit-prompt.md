@@ -21,6 +21,18 @@ solution would be appropriate.
 
 - Report only issues introduced by the latest commit or uncommitted changes.
 - Report issues in uncommitted changes separately from those in the commit.
+- If the commit was amended (`git reflog` shows `commit (amend)`
+  entries), an earlier version of it may already have been reviewed, and
+  the amendments are likely fixes from that review. Find the latest
+  earlier version whose content differs from `HEAD`'s: try
+  `git diff HEAD@{1} HEAD`, and if that is empty (an amend that changed
+  only the message, say), step back to `HEAD@{2}` and so on, using only
+  reflog entries for this commit's versions. Review what changed since
+  that version first and most closely, since fixes are where new defects
+  are most likely. Several amends may have followed the last review, so
+  a commit's earlier fixes may be outside that diff. The whole commit
+  stays in scope: report issues anywhere in it, including ones present
+  in earlier versions.
 - Don't review or report on files that git ignores (check with
   `git check-ignore`), or on `agent-council-reports/` (agent-council's
   output, which may not be ignored). You may read ignored files for

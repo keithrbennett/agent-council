@@ -2,7 +2,49 @@
 
 ## Unreleased
 
-_No entries yet._
+- **A ninth harness: Meta Muse Code (`harness: muse`).** Agents (and the
+  consolidator) can now run under
+  [Meta Muse Code](https://developer.meta.com/ai/lp/muse-code/)'s `muse`
+  CLI (tested with `1.4.28`), using whatever credentials (`muse login`,
+  `META_API_KEY`, or `~/.config/muse/auth.json`) `muse` would at your
+  terminal. `provider` is label-only and `model` is passed to `--model`
+  (list models with `muse exec --list-models`). Runs invoke
+  `muse exec --json --no-session-log --disable-request-user-input
+  --disable-reminders --model MODEL --prompt-file <path>`, writing the
+  shared read-only scaffolding plus prompt to a temporary file in the
+  agent's scratch directory (`Harness.prompt_argv`, since `muse exec`
+  reserves stdin for `--api-key-stdin`), with `MUSE_NO_AUTO_UPDATE=1` so
+  `muse` doesn't update itself mid-council. `--disable-write` is not
+  passed, so Muse agents keep their built-in write tools: with `muse`
+  `1.4.28`, Meta's backend rejects the `muse-ember-1.0` and
+  `muse-ember-1.1` models when it is given. Neither `--trust-workspace`,
+  `--disable-approval`/`--disable-sandbox`/`--yolo`,
+  `--disable-web-tools`, nor `--contributor-mode` is passed, so workspace
+  trust, approval policy, approval judge, OS sandboxing, web tools, and
+  contributor mode stay governed by your Muse Code configuration and
+  defaults; refused tool calls (`task.lifecycle.rejected` for `tool.*`
+  tasks) surface as warnings. Only the top-level run's records are read
+  for the report and usage, not child runs'. `final_response` joins
+  `run.output.delta` events after the last tool boundary rather than
+  reading `run.terminal.completed`'s `payload.text` (which concatenates
+  pre-tool narration without a separator), and `usage` reads `run.usage`'s
+  `models` array (subtracting `cached_tokens` from `input_tokens`, keeping
+  `output_tokens`, with no USD cost), which leaves out child agents'
+  tokens. `muse` catches SIGTERM and exits 143, so a stopped Muse agent's
+  failure reads `muse exited 143: stopped by SIGTERM`. With
+  `--no-session-log`, `muse` refuses to start if `TMPDIR` is inside the
+  directory agent-council runs from or the repository containing it, as
+  when running from `/`; the README gives the workarounds. Added
+  `Harness.process_name?` (defaulting to a match on `executable`, and
+  replacing the internal `Harnesses::BY_EXECUTABLE`) so
+  `agent-council-ps` also recognizes the `muse-bin-<version>` binary the
+  `muse` launcher runs.
+
+- **The example review prompt looks hardest at the latest amendment.** For
+  an amended commit, `examples/prompts/review-latest-commit-prompt.md` now
+  asks agents to review the changes since the latest earlier version with
+  different content first and most closely, while keeping the whole commit
+  in scope.
 
 ## 0.8.0 (2026-12-07)
 

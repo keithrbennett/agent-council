@@ -23,7 +23,9 @@ provider's models; or
 (`copilot`), billed however your `copilot` login is (GitHub Copilot plan
 or BYOK provider); or
 [Cursor Agent CLI](https://cursor.com/docs/cli/overview) (`cursor`,
-running the `agent` CLI), billed however your Cursor login is. The agents can use any mix of
+running the `agent` CLI), billed however your Cursor login is; or
+[Meta Muse Code](https://developer.meta.com/ai/lp/muse-code/) (`muse`), billed however your `muse` login or `META_API_KEY`
+is. The agents can use any mix of
 harnesses, providers, and models, including the same model more than
 once, or under each harness.
 
@@ -160,7 +162,7 @@ in detail.
    [`pi` CLI](https://github.com/earendil-works/pi) (`pi --version`). See
    [Prerequisites](#prerequisites), or [INSTALL.md](INSTALL.md) if you
    need to install Ruby too. These steps run every agent under pi; to
-   run agents under OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, or Cursor Agent as well, or instead (then
+   run agents under OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, or Meta Muse Code as well, or instead (then
    without pi), see [Choosing a harness](#choosing-a-harness).
 2. **Set up credentials for at least one provider in pi** (see
    [pi's documentation][pi-docs]), then list the models available to pi
@@ -273,9 +275,15 @@ consolidator, see
     (`agent --version`; tested with `2026.10.22-27dcf5f`, and earlier versions
     may lack flags agent-council passes), authenticated with `agent login`
     (or `CURSOR_API_KEY`), with the analyzed repository (or a parent
-    directory) trusted interactively once via `agent`.
+    directory) trusted interactively once via `agent`;
+  - for [Meta Muse Code](https://developer.meta.com/ai/lp/muse-code/): the `muse` CLI (`muse --version`; tested with
+    `1.4.28`, and earlier versions may lack flags agent-council passes),
+    authenticated with `muse login`, `META_API_KEY`, or
+    `~/.config/muse/auth.json` (run `muse` interactively once in the
+    repository if you want it to trust the workspace and load project
+    `AGENTS.md` and `.mcp.json`).
 
-  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, and `agent` executables found on its
+  agent-council runs the `pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, `agent`, and `muse` executables found on its
   `PATH`, not your shell's aliases or functions of those names. If yours
   add something, such as an environment variable or a directory on
   `PATH`, set it in the environment you run agent-council from (for
@@ -287,7 +295,7 @@ consolidator, see
   ([INSTALL.md](INSTALL.md) has the steps). Windows drives are reachable
   at `/mnt/c/...`, but file access there is much slower than in the Linux
   filesystem (e.g. `~/projects`). Set up pi's provider credentials (and
-  log in to OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, or Cursor Agent) inside WSL too; WSL doesn't share them
+  log in to OpenCode, Claude Code, Codex, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, or Meta Muse Code) inside WSL too; WSL doesn't share them
   with Windows.
 
 ## Installation
@@ -330,7 +338,7 @@ AC_HOME=$(agent-council --gem-dir)
 ## Discovering and configuring models
 
 Each harness has its own way to find the models it can use. pi,
-OpenCode, Codex, Antigravity, OhMyPi, and Cursor Agent list theirs:
+OpenCode, Codex, Antigravity, OhMyPi, Cursor Agent, and Meta Muse Code list theirs:
 
 ```bash
 # pi: the models of the providers you have credentials for
@@ -353,6 +361,9 @@ omp models openai-codex          # only one provider's
 
 # Cursor Agent: its available model IDs (including `auto`)
 agent --list-models
+
+# Meta Muse Code: its model IDs (not all may be usable by your account)
+muse exec --list-models
 ```
 
 - **pi.** An entry's `provider` and `model` are a listed model's
@@ -395,6 +406,12 @@ agent --list-models
 - **Cursor Agent.** `agent --list-models` (or `agent models`) lists the
   model IDs available to your account (including `auto` and effort-suffixed
   or parameterized models). `provider` is label-only (e.g. `cursor`).
+- **Meta Muse Code.** `muse exec --list-models` lists Muse model IDs
+  (such as `muse-spark-1.3`), but the list can include models your
+  account can't use; an agent given one of those fails with ``model `…`
+  does not exist or you lack access``. To check a model, run
+  `muse exec --no-session-log --model M "Reply OK"`. `provider` is
+  label-only (e.g. `meta`).
 
 Edit the config to choose the ensemble. The config is the optional second
 argument; if omitted, `./agent-council.yml` in the current directory is used
@@ -430,7 +447,7 @@ agent, and the consolidator, needs nonblank string `harness`,
 `provider`, and `model` values (quote any value YAML would read as
 something else, such as a number, a date, or `yes`). None has a default;
 a 0.1.0 config needs `harness: pi` added to each entry. `harness` names
-the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or `cursor`; an unknown name is
+the harness the entry runs under, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, `cursor`, or `muse`; an unknown name is
 rejected at startup (with `--consolidate`, only the consolidator's,
 since no analysts run). Other keys are ignored. A config error lists
 every bad entry, named as in `'agents' entry #2` or `'consolidator'`,
@@ -438,10 +455,10 @@ with every problem it has.
 
 More samples are in [`examples/configs/`](examples/configs/), which is
 included in the installed gem; `mixed-harness.yml` mixes pi, Claude
-Code, Codex, OpenCode, Antigravity, OhMyPi, GitHub Copilot, and Cursor Agent agents, `antigravity.yml`
+Code, Codex, OpenCode, Antigravity, OhMyPi, GitHub Copilot, Cursor Agent, and Meta Muse Code agents, `antigravity.yml`
 shows an Antigravity-only council, `omp.yml` shows an OhMyPi-only
-council, `copilot.yml` shows a Copilot-only council, and `cursor.yml`
-shows a Cursor-only council. For scripts and agents,
+council, `copilot.yml` shows a Copilot-only council, `cursor.yml`
+shows a Cursor-only council, and `muse.yml` shows a Muse-only council. For scripts and agents,
 [`pi-models`](#occasional-utility-pi-models) lists the models in
 machine-readable forms.
 
@@ -622,7 +639,7 @@ agents:
   can write files regardless, as under every harness.
 - **No session history.** Each agent's session goes to a database in
   its scratch directory (`OPENCODE_DB`), deleted afterward, so it isn't
-  added to your history (pi, OhMyPi, Claude Code, and Codex save no session
+  added to your history (pi, OhMyPi, Claude Code, Codex, and Muse Code save no session
   either; Antigravity, Copilot, and Cursor Agent are the exceptions).
   Snapshots (OpenCode's undo) are turned off, so a run doesn't copy the
   project's files, untracked ones included, into OpenCode's data
@@ -822,6 +839,63 @@ agents:
   piped on stdin (as for Antigravity and Copilot). Like `agy` and
   `copilot`, `agent` has no ephemeral flag and persists chat sessions
   under `~/.cursor/`.
+
+An entry with `harness: muse` runs under Meta's Muse Code CLI (`muse`),
+using your own Muse login or `META_API_KEY`, workspace trust, MCP servers,
+and config:
+
+```yaml
+agents:
+  - harness: muse
+    provider: meta
+    model: muse-spark-1.3
+  - harness: muse
+    provider: meta
+    model: muse-spark-1.2
+```
+
+- **Provider and model.** `provider` only labels the agent (as with
+  Claude Code, Codex, Antigravity, Copilot, and Cursor Agent). `model` is
+  passed to `muse exec --model` (run `muse exec --list-models` for
+  model IDs; not every listed model may be usable by your account).
+- **Authentication and billing.** Left to `muse`: an agent uses whatever
+  credentials (`muse login`, `META_API_KEY`, or `~/.config/muse/auth.json`)
+  `muse` would at your terminal. Token counts (`input`, `output`,
+  `cache_read`; `cache_write` is always `0`) are read from `run.usage`,
+  with no USD cost (like Codex, Antigravity, and Cursor Agent). They leave
+  out any child agents' tokens, so an agent that delegates reports less
+  than it used.
+- **Updates.** `agent-council` sets `MUSE_NO_AUTO_UPDATE=1`, so `muse`
+  doesn't update itself in the background during a council; update it
+  yourself (run `muse` without that variable).
+- **Tools, permissions, and workspace trust.** `agent-council` runs
+  `muse exec --json --no-session-log --disable-request-user-input --disable-reminders --model M --prompt-file <path>`.
+  `--disable-request-user-input` withholds interactive user-input prompts,
+  and `--disable-reminders` disables reminder child agents.
+  `--disable-write` is not passed because with `muse` `1.4.28` it causes
+  Meta's backend to reject the `muse-ember-1.0` and `muse-ember-1.1`
+  models (`does not exist or you lack access`), which run without it.
+  So, like Codex agents, Muse agents keep their built-in file-write
+  tools, limited only by your Muse approval policy and sandbox (and the
+  shared read-only scaffolding's instructions). With
+  `--no-session-log`, `muse` also refuses to start if `TMPDIR` is inside
+  the directory agent-council runs from or the repository containing it
+  (`... inside the configured workspace or repository`). If `TMPDIR` is
+  inside the analyzed repository, set it to a directory outside it. If
+  agent-council runs from a directory that contains `TMPDIR`, such as
+  `/`, or `/tmp` where `TMPDIR` is unset (as on Linux), run it from the
+  repository instead. Neither `--trust-workspace` nor
+  `--disable-approval`/`--disable-sandbox`/`--yolo` is passed: workspace
+  trust (untrusted workspaces skip `AGENTS.md` and `.mcp.json`), approval
+  policy, approval judge, and OS sandboxing follow your Muse Code
+  configuration and defaults, and any refused tool calls surface as
+  warnings.
+- **Scaffolding and sessions.** `muse exec` has no `--append-system-prompt`
+  flag and reserves stdin for `--api-key-stdin`, so `agent-council` writes
+  the shared read-only scaffolding plus prompt to a temporary file inside
+  the agent's scratch directory and passes `--prompt-file` (removed when
+  the agent finishes). `--no-session-log` keeps runs ephemeral with no
+  session logs persisted to disk.
 
 ## Running
 
@@ -1033,7 +1107,7 @@ already written:
 - Running agents, the consolidator included, get SIGTERM (pi, Claude
   Code, Codex, and Antigravity then also stop the commands they started; OpenCode
   doesn't, and didn't exit within the 5 seconds in a check with 1.19.6;
-  OhMyPi's, Copilot's, and Cursor Agent's behavior is not yet observed)
+  OhMyPi's, Copilot's, Cursor Agent's, and Muse Code's behavior is not yet observed)
   and a shared 5 seconds to exit before
   they are killed. A killed agent can't stop the commands it started, so
   those may keep running.
@@ -1215,7 +1289,7 @@ agent-council-reports/
   `<agent-number>`, and, if the report was split, ends in `_findings` or `_meta` before `.md`); `<hh-mm-ss>` includes the run dir's suffix, if any,
   and `<provider>` and `<model>` are sanitized like the query slug below,
   but keep their case. `<harness>` is the agent's (or consolidator's)
-  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, or `cursor` (see
+  `harness` config value, `pi`, `claude`, `codex`, `opencode`, `agy`, `omp`, `copilot`, `cursor`, or `muse` (see
   [Choosing a harness](#choosing-a-harness)).
   `<agent-number>` is the agent's 1-based position in the config's
   `agents` list (`01`, `02`, ...), so every report has a unique name even
@@ -1278,9 +1352,9 @@ agent-council-reports/
   US dollars when the harness could price the usage (pi and OhMyPi use
   their own price tables, so models missing from them have no cost; OpenCode
   uses its own model catalog; Claude Code prices usage
-  at Anthropic's API list prices; Codex, Antigravity, and Cursor Agent price nothing,
+  at Anthropic's API list prices; Codex, Antigravity, Cursor Agent, and Muse Code price nothing,
   and Copilot's JSONL stream reports neither input/cache tokens nor USD
-  cost, so Codex, Antigravity, Copilot, and Cursor Agent agents have no cost), recorded as the harness reports it,
+  cost, so Codex, Antigravity, Copilot, Cursor Agent, and Muse Code agents have no cost), recorded as the harness reports it,
   only rounded to six decimal places. It is an estimate, not what you're
   billed; see [How far to trust the cost](#how-far-to-trust-the-cost).
   `usage` is `null` when the provider reports no usage. OpenCode and
@@ -1316,7 +1390,7 @@ agent-council-reports/
 - The copied prompt, config, and report-format addendum keep an analyst's
   inputs recoverable after the fact. The harness and
   agent-council versions, the scaffolding text (appended to the harness's
-  system prompt, or prepended to the user message for Antigravity, Copilot, and Cursor Agent), and the
+  system prompt, or prepended to the user message for Antigravity, Copilot, Cursor Agent, and Muse Code), and the
   consolidation template are not recorded.
 - The prompt and config copies keep their own file names (e.g.
   `single.yml`), so the prompt, the config, and `analyst_format.md` must
@@ -1396,7 +1470,7 @@ either direction, because:
 - subscription plans are priced notionally at API list rates while
   consuming opaque plan quotas;
 - bundled price tables go stale and miss tiered/cache/host pricing, while
-  Codex, Antigravity, and Cursor Agent report no prices at all and Copilot reports
+  Codex, Antigravity, Cursor Agent, and Muse Code report no prices at all and Copilot reports
   neither token counts nor prices (leaving only the priced
   agents in the partial cost summary and `run.json`'s `known_cost`);
 - interrupted agents usually record no usage (Claude Code and Codex agents
@@ -1418,10 +1492,12 @@ page.
   prompt file's contents (with one trailing newline removed), a blank
   line, and the report-format addendum
   (`lib/agent_council/templates/analyst_format.md`, copied into each run
-  dir), piped to the agent's harness on stdin (verbatim for pi, OhMyPi,
-  Claude Code, Codex, and OpenCode; with the shared scaffolding prepended
-  on stdin for Copilot and Cursor Agent; wrapped as an NDJSON user message with
-  the shared scaffolding prepended for Antigravity). No roles, no per-model customization. The addendum asks for a
+  dir), passed to the agent's harness: piped on stdin, verbatim for pi,
+  OhMyPi, Claude Code, Codex, and OpenCode, with the shared scaffolding
+  prepended for Copilot and Cursor Agent, and wrapped as an NDJSON user
+  message with the shared scaffolding prepended for Antigravity; or, for
+  Meta Muse Code, which doesn't read prompts from stdin, written with the
+  shared scaffolding prepended to a scratch file passed as `--prompt-file`. No roles, no per-model customization. The addendum asks for a
   Markdown report with `##` section headings, which can conflict with a
   prompt that asks for some other output form (the smoke-test prompt's
   "Reply with just the number, then one sentence explaining how you got
@@ -1583,11 +1659,29 @@ page.
     `result.usage`, and refused tool calls (`tool_call` `completed` with
     truthy `result.rejected` or `result.permissionDenied`) surface as
     warnings. [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
+- Under Meta Muse Code, each agent runs as
+  `muse exec --json --no-session-log --disable-request-user-input --disable-reminders --model M --prompt-file <path>`,
+  with the shared scaffolding prepended to the prompt written into a
+  temporary file in the agent's scratch directory (since `muse exec` does
+  not read prompts from stdin; the file is removed when the agent
+  finishes).
+  - `--disable-request-user-input` withholds interactive prompts, and
+    `--disable-reminders` disables reminder child agents; neither
+    `--disable-write`, `--trust-workspace`, nor
+    `--disable-approval`/`--disable-sandbox`/`--yolo` is passed.
+  - `--no-session-log` keeps runs ephemeral (no session logs saved to disk).
+  - The final response is the joined text of `run.output.delta` events
+    after the last tool boundary, provided the top-level run has a
+    `run.terminal.completed` record (avoiding `run.terminal.completed`'s
+    concatenation of pre-tool narration), token usage (without USD cost) is
+    read from `run.usage`, and refused tool calls
+    (`task.lifecycle.rejected` for `tool.*` tasks) surface as warnings.
+    [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and
   privacy](#safety-and-privacy)). A fixed scaffolding text appended to
   the system prompt (or prepended to the user message for Antigravity,
-  Copilot, and Cursor Agent;
+  Copilot, Cursor Agent, and Muse Code;
   identical for all agents, the consolidator included) tells agents not to modify project files, git state,
   software, or configuration, or start persistent services (they get a
   scratch directory for temporary files); not to act outside the machine
@@ -1630,11 +1724,11 @@ Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a
   shell tool (pi's, OpenCode's, OhMyPi's, and Copilot's `bash`, Claude Code's `Bash`, Codex's,
-  Antigravity's `run_command`, or Cursor Agent's `shell`, subject to your Cursor config), running as you, in
+  Antigravity's `run_command`, Cursor Agent's `shell`, or Muse Code's `bash`, subject to your harness config), running as you, in
   the directory you run from, with your environment (including any API
   keys in it; agent-council only sets `TMPDIR`, to the agent's scratch
-  directory, and, by harness, `CLAUDE_CODE_TMPDIR` (the same directory)
-  or `OPENCODE_DB` and `OPENCODE_CONFIG_CONTENT`), your file
+  directory, and, by harness, `CLAUDE_CODE_TMPDIR` (the same directory),
+  `OPENCODE_DB` and `OPENCODE_CONFIG_CONTENT`, or `MUSE_NO_AUTO_UPDATE`), your file
   permissions, and
   your network access (for Claude Code agents, unless its sandbox
   restricts writes and network access; for Codex agents, unless your
@@ -1656,9 +1750,14 @@ Before running it, know that:
   only Codex's sandbox limits what they can write; of Cursor Agent's,
   `--mode ask` is instructional rather than a hard runtime block on
   `editToolCall` in `-p` mode unless `"Write(*)"` is denied in your
-  Cursor config. The
+  Cursor config; of Muse Code's, built-in write tools are not disabled via
+  `--disable-write` (with which Meta's backend rejects the `muse-ember-1.0`
+  and `muse-ember-1.1` models in `muse` `1.4.28`), so file writes and shell commands follow Muse's
+  approval policy, OS sandbox, and the shared scaffolding, and its web
+  tools (`web_search`, `web_fetch`) are not disabled via
+  `--disable-web-tools` either, so they follow your Muse config too. The
   read-only rules described above are instructions (in the system prompt,
-  or in the user message for Antigravity, Copilot, and Cursor Agent), which a model can ignore or misapply.
+  or in the user message for Antigravity, Copilot, Cursor Agent, and Muse Code), which a model can ignore or misapply.
 - **Agents get your MCP servers.** Every harness loads the MCP servers
   it would load for you interactively, so agents can use their tools:
   the ones you've configured, the analyzed project's (for pi and Codex,
@@ -1667,9 +1766,10 @@ Before running it, know that:
   Antigravity, those `.agents/mcp_config.json` names; for OhMyPi, those
   its `mcp.json` files name, with no trust prompt; for Copilot, built-in
   `github-mcp-server` and `~/.copilot/mcp-config.json`; for Cursor Agent,
-  your user and trusted-workspace MCP servers),
+  your user and trusted-workspace MCP servers; for Muse Code, your user
+  and trusted-workspace `.mcp.json` servers),
   those your pi or OhMyPi extensions or your OpenCode, Claude Code, Codex,
-  Antigravity, Copilot, and Cursor plugins
+  Antigravity, Copilot, Cursor, and Muse Code plugins
   provide, and Codex's bundled apps connectors (GitHub and others). A
   server that writes (posting to chat, commenting on an issue, changing a ticket or a database) is as
   available to a pi agent as it is to you, and only the read-only
@@ -1677,7 +1777,7 @@ Before running it, know that:
   happen once per agent: five agents, five comments. Each agent also
   starts every server it loads, so a server that does something merely
   by starting does it once per agent. Claude Code, Codex, Antigravity,
-  Copilot, and Cursor Agent
+  Copilot, Cursor Agent, and Muse Code
   agents run an MCP tool only if your settings or config (or, for Claude
   Code, the analyzed project's settings) already allow it, since
   they can't ask (see [Choosing a harness](#choosing-a-harness)); pi
@@ -1689,7 +1789,7 @@ Before running it, know that:
   tell agents not to act outside the machine (post, comment, or change
   records), but they are only instructions. Before a run, remove or
   disable servers you don't want agents to have (in pi, OpenCode, OhMyPi,
-  Claude Code, Codex, Antigravity, Copilot, or Cursor Agent's own config, the analyzed project's,
+  Claude Code, Codex, Antigravity, Copilot, Cursor Agent, or Muse Code's own config, the analyzed project's,
   or the extension or
   plugin that provides them; Codex's apps connectors are its `apps`
   feature), or run in an environment without them.
@@ -1703,7 +1803,8 @@ Before running it, know that:
 - **Your pi and OhMyPi extensions, your OpenCode plugins, your Claude Code hooks
   and plugins, your Codex skills, plugins, and trusted hooks, your
   Antigravity hooks, skills, and plugins, your Copilot skills, hooks,
-  and plugins, and your Cursor rules, hooks, and plugins load.**
+  and plugins, your Cursor rules, hooks, and plugins, and your Muse Code
+  rules, hooks, skills, and plugins load.**
   Extensions you've installed load for every pi agent, as you; OhMyPi
   extensions, hooks, skills, and plugins (yours and the project's) load
   for every OhMyPi agent; and
@@ -1711,9 +1812,10 @@ Before running it, know that:
   Your Claude Code hooks and plugins run for every Claude Code agent, as
   you, and so do hooks the analyzed repository's `.claude` settings
   define (see the next item). Antigravity hooks (`.agents/hooks.json`),
-  skills, and plugins, Copilot skills, hooks, and plugins, and Cursor
-  rules, hooks, and plugins likewise load for every Antigravity, Copilot,
-  or Cursor Agent agent. Agents also get Claude Code's auto memory
+  skills, and plugins, Copilot skills, hooks, and plugins, Cursor
+  rules, hooks, and plugins, and Muse Code rules, hooks, skills, and
+  plugins likewise load for every Antigravity, Copilot, Cursor Agent, or
+  Muse Code agent. Agents also get Claude Code's auto memory
   for the project, so your memory notes go to their provider, and an
   agent may add or change a memory file (with `Bash`), as an
   interactive session may. `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the
@@ -1736,6 +1838,8 @@ Before running it, know that:
   plugins per `copilot`'s config;
   Cursor Agent its `AGENTS.md` and, once the workspace is trusted, its
   `.cursor/` rules, hooks, plugins, and MCP configs;
+  Muse Code its `AGENTS.md`, skills, hooks, and `.mcp.json` when the
+  workspace is trusted (untrusted workspaces skip them);
   Claude Code its
   `CLAUDE.md` files and `.claude` settings, which apply without the
   trust prompt an interactive session would show first (their hooks,
@@ -1761,7 +1865,10 @@ Before running it, know that:
   agent, wherever your `agy` sends it: Google AI, Gemini API, or Vertex
   AI; for a Copilot agent, wherever your `copilot` sends it: GitHub
   Copilot or your configured BYOK provider; for a Cursor Agent agent,
-  wherever your `agent` sends it: Cursor's API or `CURSOR_API_ENDPOINT`). The
+  wherever your `agent` sends it: Cursor's API or `CURSOR_API_ENDPOINT`;
+  for a Muse Code agent, wherever your `muse` sends it: Meta's API or your
+  configured base URL, under whatever contributor-mode setting your Muse
+  settings hold, since agent-council doesn't pass `--contributor-mode`). The
   consolidator's provider receives the prompt and all reports, plus
   anything the consolidator itself reads or runs. Check those providers'
   data policies before analyzing private code.

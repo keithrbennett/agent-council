@@ -1,7 +1,7 @@
 # Cautions and Disclaimers
 
 `agent-council` is a thin process orchestrator. It invokes third-party AI
-coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, `agent` (Cursor Agent), and any
+coding-agent harnesses (`pi`, `opencode`, `claude`, `codex`, `agy`, `omp`, `copilot`, `agent` (Cursor Agent), `muse` (Meta Muse Code), and any
 harness added in the future) concurrently in your working directory,
 running as your user account, and collects their final text responses.
 
@@ -41,12 +41,12 @@ untrusted repositories, or pay-per-token accounts.
   documentation and test upgrades in a safe environment.
 - **Read-only rules are advisory, not enforced.** The scaffolding
   appended to each agent's system prompt (or prepended to the user
-  message for Antigravity, Copilot, and Cursor Agent, which have no system-prompt flag) tells agents
+  message for Antigravity, Copilot, Cursor Agent, and Muse Code, which have no system-prompt flag) tells agents
   not to modify files, git state, configuration, or remote services. Those are
   instructions to an LLM, which a model can ignore, misinterpret, or be
   prompt-injected into violating. Every harness retains a shell tool
   running as you; some harnesses also retain built-in file-editing tools
-  (Codex, and Cursor Agent under `-p --mode ask`, where read-only mode is
+  (Codex and Meta Muse Code, which keep their built-in write tools, and Cursor Agent under `-p --mode ask`, where read-only mode is
   instructional rather than a hard runtime block on edits) or allow user or
   project configuration to re-enable them (OpenCode).
 - **Untrusted repositories can run code and steer agents.** Harnesses
@@ -57,7 +57,7 @@ untrusted repositories, or pay-per-token accounts.
   `opencode.json`, and OhMyPi's `.omp`/`.claude` settings, hooks,
   extensions, and MCP configs (which can override approval rules), or
   subject to workspace trust such as Antigravity's
-  `.agents/hooks.json` and Cursor Agent's `.cursor/` rules, hooks, and MCP configs). Files in the repository can also prompt-inject agents
+  `.agents/hooks.json`, Cursor Agent's `.cursor/` rules, hooks, and MCP configs, and Muse Code's `AGENTS.md` and `.mcp.json` when the workspace is trusted). Files in the repository can also prompt-inject agents
   into executing commands or calling tools. Prompts that permit tests,
   linters, or builds execute the repository's own code directly.
 - **MCP servers, extensions, plugins, hooks, and auto memory.** Every
@@ -203,14 +203,14 @@ of magnitude or more — for all of the reasons below.
 
 - **Subscriptions and flat-rate plans.** On a subscription or plan (a
   Claude Code login, a Codex ChatGPT login, a Google AI Antigravity
-  subscription, a GitHub Copilot plan, a Cursor subscription, or a plan-based provider such
+  subscription, a GitHub Copilot plan, a Cursor subscription, a Meta Muse Code subscription, or a plan-based provider such
   as `opencode-go`), dollar figures are notional estimates calculated at
   pay-per-token API list prices. Your extra cash charge for a run may be
   `$0`, while the run burns opaque plan limits, AI credits / premium
   requests, or rate-limit windows that dollar estimates do not measure.
 - **Stale, incomplete, or mismatched price tables.** `pi`, OpenCode, and
   OhMyPi price usage from their own bundled model catalogs, Claude Code prices
-  at Anthropic's API list prices, Codex, Antigravity, and Cursor Agent report no
+  at Anthropic's API list prices, Codex, Antigravity, Cursor Agent, and Muse Code report no
   price at all, and GitHub Copilot CLI's JSONL stream reports neither
   input/cache token counts nor USD cost (only AI-credit/premium-request
   counts and per-message `outputTokens`, so `agent-council` records no
