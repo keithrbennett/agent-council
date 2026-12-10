@@ -3,13 +3,21 @@
 ## Unreleased
 
 - **A Muse agent whose tools couldn't run now gets a warning.** When
-  `muse` can't set up a tool call's environment, as when its bubblewrap
-  shell sandbox fails to start on Linux (seen intermittently with
-  `1.4.28`), the call fails before running, and the agent carries on
-  without that tool. `MuseHarness.warnings` now reports such calls
+  `muse` can't set up a tool call's environment, the call fails before
+  running, and the agent carries on without that tool. With `1.4.28`
+  on Ubuntu 24.04 and later, while Ubuntu's default AppArmor
+  restriction of unprivileged user namespaces is on, this happens on
+  every shell call: the bubblewrap shell sandbox can't start.
+  `MuseHarness.warnings` now reports such calls
   (`Muse could not run N tool calls: bash (environment failure: ...)`)
   alongside refused ones, on the console, in the byline, and in
   `run.json`. Before, only the model's own report might mention it.
+- **A new README section, "Muse Code's sandbox".** It explains why
+  every Muse shell call fails on Ubuntu 24.04 and later while its
+  default user-namespace restriction is on (`muse` uses a
+  bubblewrap built into its binary, whose user namespaces Ubuntu's
+  AppArmor strips of root powers), and gives an AppArmor profile that
+  fixes it, how to remove it, and what it loosens.
 
 ## 0.9.0 (2026-12-10)
 

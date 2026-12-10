@@ -882,12 +882,17 @@ agents:
   approval judge, and OS sandboxing follow your Muse Code configuration and
   defaults, and any refused tool calls surface as warnings. So does a tool call
   that never ran because `muse`'s environment for it was broken
-  (`Muse could not run ...`). On Linux, `muse` 1.4.28 has been seen to fail,
-  intermittently, to start its shell sandbox
-  (`bubblewrap setup failed ... Failed RTM_NEWADDR: Operation not permitted`);
-  the agent then works without a shell, so its report may rest on less checking
-  than it claims. This is `muse`'s sandbox, which your Muse settings control;
-  agent-council doesn't change it.
+  (`Muse could not run ...`). On Ubuntu 24.04 and later, while its default
+  AppArmor restriction of unprivileged user namespaces is on, `muse` 1.4.28's
+  shell sandbox fails to start on every shell call
+  (`bubblewrap setup failed ... Failed RTM_NEWADDR: Operation not permitted`):
+  `muse` passes over the distribution's `bwrap`, which lacks an option it
+  wants, for a bubblewrap built into the `muse` binary, which no AppArmor
+  profile covers. The agent then works without a shell, so its report may rest
+  on less checking than it claims. This is `muse`'s sandbox, which your Muse
+  settings and system configuration control; agent-council doesn't change it.
+  See [Muse Code's sandbox](#muse-codes-sandbox) for the AppArmor profile that
+  fixes it.
 - **Scaffolding and sessions.** `muse exec` has no `--append-system-prompt`
   flag and reserves stdin for `--api-key-stdin`, so `agent-council` writes
   the shared read-only scaffolding plus prompt to a temporary file inside
@@ -1711,7 +1716,11 @@ enable or disable it; see
 Codex config's `sandbox_mode` sets, restricts Codex agents; see
 [Codex's sandbox](#codexs-sandbox); Antigravity's terminal sandbox
 restricts Antigravity shell commands as configured by your `agy`
-settings — `agent-council` passes neither `--sandbox` nor `--mode`).
+settings — `agent-council` passes neither `--sandbox` nor `--mode`;
+Muse Code's OS sandbox, on by default, restricts Muse agents' shell
+commands, and on Ubuntu 24.04 and later, while Ubuntu's default
+user-namespace restriction is on, needs an AppArmor profile to start;
+see [Muse Code's sandbox](#muse-codes-sandbox)).
 Before running it, know that:
 
 - **Agents have a shell.** Each agent, the consolidator included, gets a shell
@@ -1938,6 +1947,127 @@ Codex agents' commands can write. Checked with codex-cli 0.167.0:
   it (e.g. `sandbox_workspace_write.network_access`): commands such as
   `curl` can't reach the network. The model itself is reached by Codex,
   not through the sandbox.
+
+### Muse Code's sandbox
+
+agent-council passes `muse` no `--disable-sandbox` or `--yolo`, so Muse
+agents' shell commands run in Muse's OS sandbox, which is on by default.
+On Linux the sandbox is bubblewrap, which needs a *user namespace*: a
+kernel feature that lets a program act as root inside a private view of
+the system, so it can make folders read-only and cut off the network
+for the command it runs, without real root. The fake root can change
+only that private view, but it reaches kernel code that ordinary
+programs can't, and bugs there have let programs become real root.
+
+**With Ubuntu's user-namespace restriction on, every Muse shell call
+fails** (checked with `muse` 1.4.28). The restriction is on by default
+since Ubuntu 24.04 (23.10 shipped it but left it off). With it, Ubuntu
+lets any program create a user namespace but, through AppArmor
+(`kernel.apparmor_restrict_unprivileged_userns=1`), takes away its
+root powers unless an AppArmor profile grants them to that program.
+Ubuntu ships such profiles for browsers and Flatpak (and, since 25.04,
+for its own `/usr/bin/bwrap`), but `muse` 1.4.28 doesn't use the
+system's `bwrap`: it lacks an option `muse` wants
+(`--ro-bind-symlink`, checked with bubblewrap 0.11.1), so `muse` runs
+a bubblewrap built into its own binary, which no profile covers. Its
+sandbox then can't set up its network, and the shell call fails before
+the command starts:
+
+```text
+bubblewrap setup failed before command execution: bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted
+```
+
+`muse` tells the model that every later command will fail the same
+way, so the agent works without a shell, keeping its other tools
+(file, search, and web): no `git`, no tests, no command-line tools.
+agent-council warns (`Muse could not run 1 tool call: bash
+(environment failure: ...)`), but the agent's report may rest on less
+checking than it claims. To check whether your system restricts user namespaces:
+
+```bash
+sysctl kernel.apparmor_restrict_unprivileged_userns   # 1 = restricted
+```
+
+If the setting is `0` or doesn't exist (as on distributions without
+AppArmor), this section doesn't apply.
+
+**The fix is an AppArmor profile for `muse`**, of the kind Ubuntu ships
+for browsers. It lets `muse`'s binaries keep their root powers in the
+user namespaces they create, as every program can on most other
+distributions. The `muse` launcher installs each version's binary next
+to itself as `muse-bin-<version>` (`~/.local/bin` by default), and the
+profile's pattern covers future versions, so it survives `muse`
+updates. It names your own home directory (your shell fills in
+`$HOME` as you run the command), so it covers only your `muse`: run it
+as the user whose `muse` it's for, not from a root shell, where `$HOME`
+is `/root`. Install it and load it (this needs `sudo`):
+
+```bash
+sudo tee /etc/apparmor.d/muse-code >/dev/null <<EOF
+# Lets Muse Code's built-in bubblewrap sandbox use user namespaces on
+# systems that restrict them (kernel.apparmor_restrict_unprivileged_userns=1).
+# Covers the versioned binaries the muse launcher installs and updates.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile muse-code $HOME/.local/bin/muse-bin-* flags=(unconfined) {
+  userns,
+
+  include if exists <local/muse-code>
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/muse-code
+```
+
+If `muse` is installed elsewhere (`ls -l "$(command -v muse)"` shows
+where), put that directory in the profile's path instead.
+`grep '^profile' /etc/apparmor.d/muse-code` shows the path installed.
+If several accounts use `muse`, don't run the command again as each
+(that replaces the file): edit the file (`sudoedit /etc/apparmor.d/muse-code`)
+to list their homes in the path, as in
+`/home/{ann,bob}/.local/bin/muse-bin-*`, and run the
+`apparmor_parser -r` line again. The profile takes effect for `muse`
+processes started afterward; no reboot is needed.
+Checked with `muse` 1.4.28 on Ubuntu 26.04: before the profile, every
+shell call failed as above; with it, commands such as `git log` ran in
+the sandbox, which still refused writes outside the folders it allows
+("Read-only file system"). To remove it:
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/muse-code
+sudo rm /etc/apparmor.d/muse-code
+```
+
+Know before installing it:
+
+- **The path it trusts is one you can write to.** Any program running
+  as you could put a binary at `~/.local/bin/muse-bin-something` and
+  get the same user-namespace powers (as could any account whose
+  directory you list in the profile), so the profile loosens Ubuntu's
+  restriction for programs that know to do that, though no more than
+  most other distributions allow every program.
+- **Turning the restriction off instead is broader.** It also fixes
+  `muse`, but for every program. Ubuntu's
+  `/usr/lib/sysctl.d/10-apparmor.conf` turns it on at boot and
+  suggests overriding it in its own file, so that the change lasts
+  (`sudo sysctl ...=0` alone lasts only until reboot):
+
+  ```bash
+  echo 'kernel.apparmor_restrict_unprivileged_userns = 0' |
+    sudo tee /etc/sysctl.d/20-apparmor.conf
+  sudo sysctl --system
+  ```
+
+  To undo it, remove `/etc/sysctl.d/20-apparmor.conf` and run
+  `sudo sysctl --system` again.
+- **Without the fix, the safer state is the broken one.** A Muse agent
+  that can't run commands can't do anything with a shell. Turning the
+  sandbox off instead (`muse`'s `--disable-sandbox`, which
+  agent-council doesn't pass) would let its commands run with your
+  full access, as pi's, OhMyPi's, Copilot's, and OpenCode's do.
+- **It's Muse's sandbox, not agent-council's.** agent-council doesn't
+  change Muse's sandbox settings; this is a change to your system so
+  that the sandbox Muse chose can work.
 
 ## Limitations (deliberate)
 

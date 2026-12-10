@@ -1430,12 +1430,21 @@ its `--json` JSONL event stream:
   reason, shortened to 200 characters. The `reason`'s `environment failure`
   prefix isn't matched: `muse` 1.4.28 also has
   `environment failure: terminal process running`, a passing condition. Observed
-  with Muse Code `1.4.28` on Linux: intermittently, `muse`'s bubblewrap shell
-  sandbox fails to start
+  with Muse Code `1.4.28` on Ubuntu 26.04, with
+  `kernel.apparmor_restrict_unprivileged_userns=1` (the default since 24.04):
+  `muse`'s bubblewrap shell sandbox fails to start on every shell call
   (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and `muse`
   tells the model that every later command will fail the same way, so the agent
-  goes on without a shell. Other failed tasks (a command's own error, say) are
-  ordinary tool results and aren't warned about;
+  goes on without a shell. `muse` rejects the system `bwrap` 0.11.1 (no
+  `--ro-bind-symlink`) and runs the bubblewrap embedded in its own binary
+  (`/proc/self/exe __tbh_internal_bwrap`); AppArmor moves that binary's user
+  namespace into the `unprivileged_userns` profile, which denies `net_admin`
+  (seen in the kernel audit log), so the loopback setup fails.
+  [Muse Code's sandbox](README.md#muse-codes-sandbox) gives users an AppArmor
+  profile granting `userns` to `$HOME/.local/bin/muse-bin-*` (the installing
+  user's); agent-council itself still leaves the sandbox alone. Other failed
+  tasks (a command's own error, say) are ordinary tool results and aren't
+  warned about;
 - only the top-level run's records count (the run named by the first event
   carrying a `run_stream.id`, plus records without one), so a child run's
   deltas, terminal record, or `run.usage` naming the child's run are not taken
