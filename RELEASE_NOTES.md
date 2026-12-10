@@ -112,25 +112,25 @@
 
 ## 0.6.0 (2026-12-05)
 
-- **A sixth harness: OhMyPi (`harness: omp`).** Agents (and the
-  consolidator) can now run under the [OhMyPi](https://github.com/can1357/oh-my-pi)
-  `omp` CLI (tested with 19.1.1), using whatever provider credentials,
-  MCP servers, and approval settings your `omp` setup has. Entries pass
-  `--model provider/model` (from `omp models`), run non-interactively
-  with `-p --mode json --allow-home --no-session --no-title --no-lsp --no-pty`,
-  request only `read,grep,glob,bash` from `omp`'s built-ins (withholding
-  all other built-ins unless auto-added by enabled `omp` settings;
-  extension, custom, and MCP tools remain governed by `omp` config), and
-  append the shared read-only scaffolding via
-  `--append-system-prompt`. Token usage and cost are summed across
-  `message_end` events (as for `pi`), error-level `notice` events serve
-  as a nonzero-exit fallback, and headless approval or provider
+- **A sixth harness: OhMyPi (`harness: omp`).** Agents (and the consolidator)
+  can now run under the [OhMyPi](https://github.com/can1357/oh-my-pi) `omp` CLI
+  (tested with 19.1.1), using whatever provider credentials, MCP servers, and
+  approval settings your `omp` setup has. Entries pass `--model provider/model`
+  (from `omp models`), run non-interactively with
+  `-p --mode json --allow-home --no-session --no-title --no-lsp --no-pty`,
+  request only `read,grep,glob,bash` from `omp`'s built-ins (withholding all
+  other built-ins unless auto-added by enabled `omp` settings; extension,
+  custom, and MCP tools remain governed by `omp` config), and append the shared
+  read-only scaffolding via `--append-system-prompt`. Token usage and cost are
+  summed across `message_end` events (as for `pi`), error-level `notice` events
+  serve as a nonzero-exit fallback, and headless approval or provider
   safety-check refusals surface as warnings.
-- **New minimal sanity-check sample prompt (`examples/prompts/two-plus-two.md`).**
-  A trivial `2 + 2 =` prompt for verifying that a configured harness,
-  provider, and model can be reached with minimal token usage; it instructs
-  agents not to use tools or inspect files and asks for any self-known
-  model or runtime details (name, version, thinking level, etc.).
+- **New minimal sanity-check sample prompt
+  (`examples/prompts/two-plus-two.md`).** A trivial `2 + 2 =` prompt for
+  verifying that a configured harness, provider, and model can be reached with
+  minimal token usage; it instructs agents not to use tools or inspect files and
+  asks for any self-known model or runtime details (name, version, thinking
+  level, etc.).
 - **Standardized `harness / provider / model` agent labels everywhere.**
   Agent labels in `Started Agents:`, `Finished Agents:`, result tables,
   error lines, consolidation prompts (including `Agents without a report`,

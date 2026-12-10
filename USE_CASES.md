@@ -16,8 +16,8 @@ Where a sample prompt exists, it's linked; the samples are in
   which lets agents run tests and linters).
 - A GitHub pull request, with its unaddressed comments and failing checks
   ([`review-pull-request-prompt.md`](examples/prompts/review-pull-request-prompt.md)),
-  whether you're its reviewer, its author, the project's maintainer, or
-  an outsider reviewing a PR in someone else's project
+  whether you're its reviewer, its author, the project's maintainer, or an
+  outsider reviewing a PR in someone else's project
   ([`dnsruby-pull-221-prompt.md`](examples/prompts/dnsruby-pull-221-prompt.md)
   is a one-line example).
 - A feature branch, or a range of commits, as a whole.
@@ -28,8 +28,8 @@ Where a sample prompt exists, it's linked; the samples are in
 ## Understanding a codebase
 
 - Onboarding to a project you've joined or inherited.
-- State-of-the-codebase assessments, before planning, after a refactoring,
-  or periodically to track health over time
+- State-of-the-codebase assessments, before planning, after a refactoring, or
+  periodically to track health over time
   ([`state-of-the-code-base-prompt.md`](examples/prompts/state-of-the-code-base-prompt.md)).
 - Due diligence on a library, fork, or acquisition before adopting it
   (in a sandbox; see [`CAUTIONS.md`](CAUTIONS.md) and the README's
@@ -109,9 +109,9 @@ saved.
 - Measuring one model's consistency by configuring it several times.
 - Comparing providers serving the same model, on latency, price, and
   reliability.
-- Comparing harnesses running the same model (say, pi and Claude Code,
-  pi and Codex, pi and OpenCode, pi and Antigravity, pi and OhMyPi, pi and Copilot, pi and Cursor Agent, or pi and Muse Code), on
-  speed, cost, and what they find.
+- Comparing harnesses running the same model (say, pi and Claude Code, pi and
+  Codex, pi and OpenCode, pi and Antigravity, pi and OhMyPi, pi and Copilot, pi
+  and Cursor Agent, or pi and Muse Code), on speed, cost, and what they find.
 - Finding out which listed models your plan actually covers, or
   sanity-checking that a configured harness, provider, and model can be
   reached with minimal token usage

@@ -17,7 +17,8 @@ consultation itself. Between them, write a line containing exactly
 
 ## Findings
 
-- Output the findings of each section (consolidated or unique) in a _numbered_ list.
+- Output the findings of each section (consolidated or unique) in a _numbered_
+  list.
 - For each finding, add explanatory text if it would be helpful to the reader.
 
 ### Consensus findings

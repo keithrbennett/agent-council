@@ -10,16 +10,17 @@ on GitHub.
 
 ## Gathering the PR
 
-- Run `gh pr view --json number,title,body,author,baseRefName,headRefName,headRefOid,files,reviews,reviewDecision,statusCheckRollup`
-  for the PR's metadata and review summaries, and `gh pr view --comments` for
-  its discussion. Read inline review comments with
-  `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`; without
+- For the PR's metadata and review summaries, run
+  `gh pr view --json number,title,body,author,baseRefName,headRefName,headRefOid,files,reviews,reviewDecision,statusCheckRollup`,
+  and for its discussion, `gh pr view --comments`. Read inline review comments
+  with `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments`; without
   `--paginate` only the first 30 are returned. To tell resolved threads from
   open ones, query `reviewThreads { isResolved comments { ... } }` with
   `gh api graphql`; the REST endpoint does not report resolution.
 - Take the PR's changes from `gh pr diff`; it is authoritative even if the
   local base branch is stale.
-- For failing checks, use `gh pr checks` and `gh run view <run-id> --log-failed`.
+- For failing checks, use `gh pr checks` and
+  `gh run view <run-id> --log-failed`.
 - Compare `git rev-parse HEAD` with `headRefOid`. If they differ, or there
   are uncommitted changes, say so at the top of the report: local files may
   not match the PR.
@@ -79,10 +80,9 @@ to one version or interpreter, run only the relevant tests under it.
 
 **DO NOT EDIT ANY CODE OR TRACKED FILES.**
 
-Tests and linters that generate temporary files or coverage data are
-permitted (builds are not); direct their output to your scratch
-directory (`$TMPDIR`) where the tool allows it. Avoid unnecessary modifications to the
-working tree.
+Tests and linters that generate temporary files or coverage data are permitted
+(builds are not); direct their output to your scratch directory (`$TMPDIR`)
+where the tool allows it. Avoid unnecessary modifications to the working tree.
 
 ## Report
 

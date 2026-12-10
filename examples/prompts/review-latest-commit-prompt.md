@@ -60,10 +60,9 @@ to one version or interpreter, run only the relevant tests under it.
 
 **DO NOT EDIT ANY CODE OR TRACKED FILES.**
 
-Tests and linters that generate temporary files or coverage data are
-permitted (builds are not); direct their output to your scratch
-directory (`$TMPDIR`) where the tool allows it. Avoid unnecessary modifications to the
-working tree.
+Tests and linters that generate temporary files or coverage data are permitted
+(builds are not); direct their output to your scratch directory (`$TMPDIR`)
+where the tool allows it. Avoid unnecessary modifications to the working tree.
 
 For each issue, identify the affected file and location, explain the problem
 and its impact, and propose a fix. Say how you verified it (for example, a

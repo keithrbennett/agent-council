@@ -7,7 +7,8 @@ recommend a small ensemble for the user's task and constraints.
 
 - **Task:** [Describe the task, such as code review]
 - **Number of agents:** [How many recommendations to make]
-- **Priorities:** [For example: insightful findings, speed, cost, provider diversity]
+- **Priorities:** [For example: insightful findings, speed, cost, provider
+  diversity]
 - **Unavailable providers or models:** [List any that do not work]
 - **Current config:** [Optional existing `agents:` / `consolidator:` YAML]
 - **Other constraints:** [Optional]

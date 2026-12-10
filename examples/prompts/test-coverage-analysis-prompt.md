@@ -79,11 +79,11 @@ error, not a report.
 
 1. Find the SimpleCov configuration (`.simplecov`, `spec/spec_helper.rb`,
    `test/test_helper.rb`, or wherever the project starts SimpleCov) and the
-   coverage file: the file cov-loupe reads (`cov-loupe --help` gives its
-   default location), unless the configuration or the invocation names
-   another. The file must exist. Record its path, size in bytes, and modification time (in
-   UTC) from the file system (e.g. `ls -l` or `stat`); this metadata is not
-   coverage data, so reading it is allowed.
+   coverage file: the file cov-loupe reads (`cov-loupe --help` gives its default
+   location), unless the configuration or the invocation names another. The file
+   must exist. Record its path, size in bytes, and modification time (in UTC)
+   from the file system (e.g. `ls -l` or `stat`); this metadata is not coverage
+   data, so reading it is allowed.
 2. Run the project totals (`project_coverage_totals` /
    `cov-loupe totals`) and the file list (`project_coverage` /
    `cov-loupe list`), each limited to the file globs from Step 2. The
@@ -92,11 +92,11 @@ error, not a report.
    data, deleted, of mismatched length, unreadable, or skipped (e.g.
    `newer_files`, `deleted_files`) must all be empty. These show whether
    source files changed after the run.
-3. No test, fixture, or configuration file may be newer than the coverage
-   file, since cov-loupe checks only source files. For example:
+3. No test, fixture, or configuration file may be newer than the coverage file,
+   since cov-loupe checks only source files. For example:
    `find spec test features Gemfile.lock .rspec .simplecov -newer <coverage file>`
-   (adjusted to the paths that exist). Include directories in the search,
-   not just files, so that deleted test files show up too.
+   (adjusted to the paths that exist). Include directories in the search, not
+   just files, so that deleted test files show up too.
 4. If the project records test results, they must show no failures: for
    RSpec, the file named by `example_status_persistence_file_path`
    (commonly `.rspec_status`) must have no `failed` entries.

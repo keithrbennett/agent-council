@@ -13,20 +13,19 @@ Two kinds of entry live here:
 
 ## Accepted risk: the analyzed repository's Claude Code settings apply untrusted
 
-`claude -p` shows no workspace-trust prompt, so the analyzed
-repository's `.claude` settings apply to every Claude Code agent, even
-in a repository never opened interactively. Their hooks, for one, run
-commands as the user (checked with Claude Code 2.1.325); whether other
-settings that run commands are also honored there is untested. This is deliberate: agents load `CLAUDE.md`,
-settings, hooks, and plugins as an interactive session would, so they
-see the project as its own developers do. The README's "Safety and
-privacy" section states the risk and the opt-out,
-`CLAUDE_CODE_SAFE_MODE=1`, which turns off customizations such as
-hooks, plugins, and `CLAUDE.md` while permission rules still apply.
-Leaving out project settings instead, with `--setting-sources` or
-`--restricted` (which ignores user, project, and local settings files),
-was not adopted: unlike safe mode, either would also drop the project's
-own permission rules, and neither is tested.
+`claude -p` shows no workspace-trust prompt, so the analyzed repository's
+`.claude` settings apply to every Claude Code agent, even in a repository never
+opened interactively. Their hooks, for one, run commands as the user (checked
+with Claude Code 2.1.325); whether other settings that run commands are also
+honored there is untested. This is deliberate: agents load `CLAUDE.md`,
+settings, hooks, and plugins as an interactive session would, so they see the
+project as its own developers do. The README's "Safety and privacy" section
+states the risk and the opt-out, `CLAUDE_CODE_SAFE_MODE=1`, which turns off
+customizations such as hooks, plugins, and `CLAUDE.md` while permission rules
+still apply. Leaving out project settings instead, with `--setting-sources` or
+`--restricted` (which ignores user, project, and local settings files), was not
+adopted: unlike safe mode, either would also drop the project's own permission
+rules, and neither is tested.
 
 ## Accepted risk: Codex agents keep Codex's whole toolset
 
@@ -107,17 +106,16 @@ step, as Claude Code's project settings do. The README states this.
   analysts and consolidators). That carries a weaker instruction hierarchy
   than a system prompt, but avoids modifying user/project rules or relying
   on undocumented `--add-dir` rule discovery.
-- **Write denial is a default, not a guarantee, and subagents remain available.**
-  `--settings` merges `permissions.deny` for `write_file(*)`,
-  `execute_url(*)`, and `download_url(*)` over the user's settings
-  (checked with `agy` 1.5.22: blocked `write_file` and `edit_file` while
-  keeping user `permissions.allow` rules such as MCP servers; whether
-  user `permissions.deny` rules also merge and whether every write-ish
-  or browser tool maps to those actions are not exhaustively verified).
-  Shell commands stay governed by the user's `agy` settings
-  (`agent-council` passes neither `--sandbox` nor `--mode`). As with
-  OpenCode, subagents cannot be disabled via CLI flags
-  and their token usage may not appear in the parent's `result.usage`.
+- **Write denial is a default, not a guarantee, and subagents remain
+  available.** `--settings` merges `permissions.deny` for `write_file(*)`,
+  `execute_url(*)`, and `download_url(*)` over the user's settings (checked with
+  `agy` 1.5.22: blocked `write_file` and `edit_file` while keeping user
+  `permissions.allow` rules such as MCP servers; whether user `permissions.deny`
+  rules also merge and whether every write-ish or browser tool maps to those
+  actions are not exhaustively verified). Shell commands stay governed by the
+  user's `agy` settings (`agent-council` passes neither `--sandbox` nor
+  `--mode`). As with OpenCode, subagents cannot be disabled via CLI flags and
+  their token usage may not appear in the parent's `result.usage`.
 - **Project context applies as in an interactive session.** Workspace
   rules (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`), hooks
   (`.agents/hooks.json`), skills, and plugins load subject to `agy`'s

@@ -8,12 +8,11 @@ disclaimers, see [`CAUTIONS.md`](CAUTIONS.md).
 
 ## The problem
 
-Now and then an agent doesn't finish. Its siblings finish in minutes,
-and it goes on for an hour or more, holding up the run (the
-consolidator starts only after every review agent has finished) and,
-on pay-per-token providers, running up cost. Its tokens and cost
-aren't in the run's totals if you stop the run, since an interrupted
-agent records no usage (see [How far to trust the
+Now and then an agent doesn't finish. Its siblings finish in minutes, and it
+goes on for an hour or more, holding up the run (the consolidator starts only
+after every review agent has finished) and, on pay-per-token providers, running
+up cost. Its tokens and cost aren't in the run's totals if you stop the run,
+since an interrupted agent records no usage (see [How far to trust the
 cost](README.md#how-far-to-trust-the-cost) and
 [`CAUTIONS.md`](CAUTIONS.md#token-counts-and-cost-estimates-why-they-are-unreliable)).
 
@@ -133,11 +132,11 @@ working, only slowly. A coding assistant can help tell which.
 
 ### Asking a coding assistant to look closer
 
-`agent-council-ps` tells you which process to look at. A coding
-assistant that can run shell commands, such as Claude Code, Codex,
-OpenCode, Antigravity, OhMyPi, Copilot, Cursor Agent, Muse Code, or pi, can look further: paste that output and ask. For
-example, one OpenCode agent reviewing a commit was still running after
-37 minutes, long after the others had finished:
+`agent-council-ps` tells you which process to look at. A coding assistant that
+can run shell commands, such as Claude Code, Codex, OpenCode, Antigravity,
+OhMyPi, Copilot, Cursor Agent, Muse Code, or pi, can look further: paste that
+output and ask. For example, one OpenCode agent reviewing a commit was still
+running after 37 minutes, long after the others had finished:
 
 ```
 agent-council pid 2115363, running 00:37:28, in /home/me/project
@@ -182,19 +181,18 @@ ran six shell commands and answered (abridged):
 > prompt poorly. It has cost about $0.01 per step so far, so it's
 > wasting time more than money.
 
-An assistant can see the process, its children, and its connections
-from the operating system, as for any agent. The turn-by-turn figures
-are in the agent's session: while the agent runs, OpenCode keeps it in
-a database in the agent's scratch directory, which is deleted when the
-agent finishes. An assistant can find the database's path in the agent
-process's environment, as `OPENCODE_DB`. (OpenCode 1.2.4 ignored
-`OPENCODE_DB`, saving sessions to your history instead.) Antigravity
-agents always save conversations under
-`~/.gemini/antigravity-cli/conversations/`, Copilot agents save
-session state under `~/.copilot/session-state/`, and Cursor Agent
-persists chat sessions under `~/.cursor/`. pi, OhMyPi, Claude
-Code, Codex, and Muse Code (`--no-session-log`) agents save no session, so for them an assistant can
-see the process and the commands it runs, but not the conversation.
+An assistant can see the process, its children, and its connections from the
+operating system, as for any agent. The turn-by-turn figures are in the agent's
+session: while the agent runs, OpenCode keeps it in a database in the agent's
+scratch directory, which is deleted when the agent finishes. An assistant can
+find the database's path in the agent process's environment, as `OPENCODE_DB`.
+(OpenCode 1.2.4 ignored `OPENCODE_DB`, saving sessions to your history instead.)
+Antigravity agents always save conversations under
+`~/.gemini/antigravity-cli/conversations/`, Copilot agents save session state
+under `~/.copilot/session-state/`, and Cursor Agent persists chat sessions under
+`~/.cursor/`. pi, OhMyPi, Claude Code, Codex, and Muse Code (`--no-session-log`)
+agents save no session, so for them an assistant can see the process and the
+commands it runs, but not the conversation.
 
 Having seen the diagnosis, you can stop the agent yourself (see
 [Stopping one agent](#stopping-one-agent)) or ask the assistant to.
@@ -219,18 +217,18 @@ on:
 kill -TERM -48212
 ```
 
-The stopped agent is listed under `Finished Agents:` as failed, with a
-reason such as `pi was stopped by SIGTERM` (or, for Muse Code, which
-catches the signal and exits 143, `muse exited 143: stopped by SIGTERM`), and the run goes on as
-usual: it's recorded as failed in `run.json`, and the consolidator
-still runs on the other agents' reports. Its usage is what its output
-had reported by then, which may be little or nothing.
+The stopped agent is listed under `Finished Agents:` as failed, with a reason
+such as `pi was stopped by SIGTERM` (or, for Muse Code, which catches the signal
+and exits 143, `muse exited 143: stopped by SIGTERM`), and the run goes on as
+usual: it's recorded as failed in `run.json`, and the consolidator still runs on
+the other agents' reports. Its usage is what its output had reported by then,
+which may be little or nothing.
 
-- **The commands it started.** pi, Claude Code, Codex, and Antigravity
-  stop them on SIGTERM (OhMyPi's, Copilot's, Cursor Agent's, and Muse Code's behavior is not yet observed). OpenCode doesn't, and may not exit at all (it didn't within
-  5 seconds in a check with 1.19.6); `kill -KILL -48212` then stops it,
-  but not its commands, which run in process groups of their own and
-  are left running.
+- **The commands it started.** pi, Claude Code, Codex, and Antigravity stop them
+  on SIGTERM (OhMyPi's, Copilot's, Cursor Agent's, and Muse Code's behavior is
+  not yet observed). OpenCode doesn't, and may not exit at all (it didn't within
+  5 seconds in a check with 1.19.6); `kill -KILL -48212` then stops it, but not
+  its commands, which run in process groups of their own and are left running.
 - **Its output.** agent-council waits for the agent's output to close,
   so a process the agent started that kept it open keeps the run
   waiting until that process exits too.
@@ -263,9 +261,9 @@ Durations take a suffix: `s` (the default), `m`, `h`, or `d`. When
 the limit runs out, `timeout` exits with status 124, so a script can
 tell a timeout from an agent-council failure.
 
-If at least two analysts had written their reports, you can then
-consolidate what was written (with only one, there's nothing to
-compare it with, so it's usually better to read that report itself), as for any interrupted run (see
+If at least two analysts had written their reports, you can then consolidate
+what was written (with only one, there's nothing to compare it with, so it's
+usually better to read that report itself), as for any interrupted run (see
 [Consolidating a finished run](README.md#consolidating-a-finished-run)):
 
 ```bash
