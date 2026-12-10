@@ -889,7 +889,14 @@ agents:
   trust (untrusted workspaces skip `AGENTS.md` and `.mcp.json`), approval
   policy, approval judge, and OS sandboxing follow your Muse Code
   configuration and defaults, and any refused tool calls surface as
-  warnings.
+  warnings. So does a tool call that never ran because `muse`'s
+  environment for it was broken (`Muse could not run ...`). On Linux,
+  `muse` 1.4.28 has been seen to fail, intermittently, to start its
+  shell sandbox (`bubblewrap setup failed ... Failed RTM_NEWADDR:
+  Operation not permitted`); the agent then works without a shell, so
+  its report may rest on less checking than it claims. This is
+  `muse`'s sandbox, which your Muse settings control; agent-council
+  doesn't change it.
 - **Scaffolding and sessions.** `muse exec` has no `--append-system-prompt`
   flag and reserves stdin for `--api-key-stdin`, so `agent-council` writes
   the shared read-only scaffolding plus prompt to a temporary file inside
@@ -1675,7 +1682,9 @@ page.
     `run.terminal.completed` record (avoiding `run.terminal.completed`'s
     concatenation of pre-tool narration), token usage (without USD cost) is
     read from `run.usage`, and refused tool calls
-    (`task.lifecycle.rejected` for `tool.*` tasks) surface as warnings.
+    (`task.lifecycle.rejected` for `tool.*` tasks) and tool calls whose
+    environment was broken (`task.lifecycle.failed` with a reason saying
+    `The execution environment is broken`) surface as warnings.
     [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - The tool limits above are the only restrictions
   agent-council enforces (see [Safety and

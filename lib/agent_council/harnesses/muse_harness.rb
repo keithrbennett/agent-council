@@ -338,23 +338,60 @@ module AgentCouncil
       end
       private_class_method :meaningful_stderr_line
 
-      # Maximum distinct refused tool names listed in a warning.
+      # Maximum distinct tool names listed in a warning.
       MAX_LISTED_CALLS = 5
 
-      # Warnings about an agent, succeeded or not: tool calls Muse refused
-      # because headless mode cannot prompt for approval or a policy blocked
-      # them, reported as `task.lifecycle.rejected` events for `tool.*` tasks.
-      # Child runs' refusals are included: they are the agent's work too, and
+      # Muse's statement, in a failed task's reason, that a tool call never
+      # ran because its execution environment is broken and every later
+      # call will fail the same way (seen with `muse` 1.4.28 when its shell
+      # sandbox, bubblewrap, failed to start). Matched rather than the
+      # reason's `environment failure` prefix, which `muse` also uses for
+      # passing conditions (`environment failure: terminal process
+      # running`).
+      ENVIRONMENT_BROKEN = 'The execution environment is broken'
+
+      # Longest failure reason quoted in a warning.
+      MAX_REASON_LENGTH = 200
+
+      # Warnings about an agent, succeeded or not:
+      # - tool calls Muse refused because headless mode cannot prompt for
+      #   approval or a policy blocked them, reported as
+      #   `task.lifecycle.rejected` events for `tool.*` tasks;
+      # - tool calls that never ran because their environment was broken,
+      #   reported as `task.lifecycle.failed` events for `tool.*` tasks whose
+      #   reason contains ENVIRONMENT_BROKEN, with the first one's reason.
+      #   The agent carries on without that tool, so its report may rest on
+      #   less than it seems.
+      # Child runs' calls are included: they are the agent's work too, and
       # can leave its report short of what it delegated.
       def self.warnings(jsonl)
-        denials = denied_calls(jsonl)
-        return [] if denials.empty?
+        tasks = tool_tasks(jsonl, 'task.lifecycle.rejected', 'task.lifecycle.failed')
+        denials = tasks.filter_map { |type, tool, _| tool if type == 'task.lifecycle.rejected' }
+        failures = tasks.filter_map do |type, tool, ev|
+          reason = ev['reason']
+          next unless type == 'task.lifecycle.failed' && reason.is_a?(String)
+          next unless reason.include?(ENVIRONMENT_BROKEN)
 
-        [listing("Muse refused #{denials.size} tool call#{'s' unless denials.size == 1}",
-          denials.uniq, MAX_LISTED_CALLS)]
+          [tool, reason]
+        end
+        warnings = []
+        unless denials.empty?
+          warnings << listing("Muse refused #{denials.size} tool call#{'s' unless denials.size == 1}",
+            denials.uniq, MAX_LISTED_CALLS)
+        end
+        unless failures.empty?
+          tools = failures.map(&:first).uniq
+          listed = listing("Muse could not run #{failures.size} tool call#{'s' unless failures.size == 1}",
+            tools, MAX_LISTED_CALLS)
+          warnings << "#{listed} (#{shorten(first_line(failures.first.last), MAX_REASON_LENGTH)})"
+        end
+        warnings
       end
 
-      def self.denied_calls(jsonl)
+      # [payload type, tool name, lifecycle event] for each record of one of
+      # lifecycle_types whose task was proposed as a `tool.*` task, matching
+      # each to its proposal in the same run.
+      def self.tool_tasks(jsonl, *lifecycle_types)
         stream = events(jsonl)
         # A record naming no run counts as the top-level run's, as in
         # top_level_events.
@@ -373,7 +410,7 @@ module AgentCouncil
         end
 
         stream.filter_map do |event|
-          next unless event['payload_type'] == 'task.lifecycle.rejected'
+          next unless lifecycle_types.include?(event['payload_type'])
 
           ev = lifecycle_event(event)
           next unless ev
@@ -382,10 +419,10 @@ module AgentCouncil
           kind = task_kinds[key.call(event, id)]
           next unless kind&.start_with?('tool.')
 
-          normalize_tool_name(kind)
+          [event['payload_type'], normalize_tool_name(kind), ev]
         end
       end
-      private_class_method :denied_calls
+      private_class_method :tool_tasks
 
       def self.normalize_tool_name(task_kind)
         cleaned = task_kind.to_s.sub(/\Atool\./, '').strip

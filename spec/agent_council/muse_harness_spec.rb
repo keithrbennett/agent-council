@@ -2,7 +2,10 @@
 
 # Tests for lib/agent_council/harnesses/muse_harness.rb (no model calls).
 # Fixtures under spec/fixtures/muse/ were captured from Muse Code 1.4.28
-# against a local mock OpenAI Responses endpoint and sanitized.
+# against a local mock OpenAI Responses endpoint and sanitized, except
+# environment_failure.jsonl: the proposal and failure records of a shell
+# call from a live run whose sandbox (bubblewrap) failed to start, with
+# IDs and timestamps replaced.
 # Run with: rspec
 require 'spec_helper'
 require 'tmpdir'
@@ -383,9 +386,70 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
   end
 
   describe '.warnings' do
-    it 'returns empty array when no tool calls were refused' do
+    it 'returns empty array when no tool call was refused or hit a broken environment' do
       expect(described_class.warnings(fixture(:success))).to eq([])
       expect(described_class.warnings(fixture(:error))).to eq([])
+    end
+
+    it 'reports tool calls that failed with an environment failure, with the reason' do
+      expect(described_class.warnings(fixture(:environment_failure)))
+        .to eq(['Muse could not run 1 tool call: bash (environment failure: bubblewrap setup failed ' \
+                'before command execution: bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted)'])
+    end
+
+    describe 'environment failures' do
+      let(:broken) do
+        "environment failure: sandbox broke\n\nThe execution environment is broken: do not retry."
+      end
+
+      def failed(task_id, reason)
+        { 'payload_type' => 'task.lifecycle.failed',
+          'payload'      => { 'event' => { 'task_id' => task_id, 'reason' => reason } } }
+      end
+
+      def proposed(task_id, task_kind)
+        { 'payload_type' => 'task.lifecycle.proposed',
+          'payload'      => { 'event' => { 'task_id' => task_id, 'task_kind' => task_kind } } }
+      end
+
+      it 'lists refusals and environment failures apart, ignoring other tool failures' do
+        proposal, rejection = refused('t1', 'bash')
+        events = [
+          proposal, rejection,
+          proposed('t2', 'tool.bash'), failed('t2', broken),
+          proposed('t3', 'tool.bash'), failed('t3', broken),
+          proposed('t4', 'tool.read_file'), failed('t4', 'No such file or directory'),
+          proposed('t5', 'tool.bash'), failed('t5', 'environment failure: terminal process running')
+        ]
+        expect(described_class.warnings(jsonl(*events))).to eq([
+          'Muse refused 1 tool call: bash',
+          'Muse could not run 2 tool calls: bash (environment failure: sandbox broke)',
+        ])
+      end
+
+      it 'ignores failures with no string reason, non-tool tasks, and unproposed tasks' do
+        events = [
+          proposed('t1', 'tool.bash'), failed('t1', nil),
+          proposed('t2', 'model.meta.response'), failed('t2', broken),
+          failed('t3', broken)
+        ]
+        expect(described_class.warnings(jsonl(*events))).to eq([])
+      end
+
+      it "includes child runs' environment failures" do
+        events = [proposed('t1', 'tool.bash'), failed('t1', broken)]
+          .map { |event| in_run('run-child', event) }
+        parent = in_run('run-parent', { 'payload_type' => 'run.lifecycle.started', 'payload' => {} })
+        expect(described_class.warnings(jsonl(parent, *events)))
+          .to eq(['Muse could not run 1 tool call: bash (environment failure: sandbox broke)'])
+      end
+
+      it 'shortens a long reason' do
+        first_line = "environment failure: #{'x' * 300}"
+        reason = "#{first_line}\n\nThe execution environment is broken."
+        warning = described_class.warnings(jsonl(proposed('t1', 'tool.bash'), failed('t1', reason))).first
+        expect(warning).to eq("Muse could not run 1 tool call: bash (#{first_line[0, 200]}...)")
+      end
     end
 
     it 'reports refused tool calls from task.lifecycle.rejected events' do
