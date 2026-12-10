@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## 0.9.0 (2026-12-10)
+
 - **A ninth harness: Meta Muse Code (`harness: muse`).** Agents (and the
   consolidator) can now run under
   [Meta Muse Code](https://developer.meta.com/ai/lp/muse-code/)'s `muse`
