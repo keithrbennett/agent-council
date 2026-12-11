@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+_No entries yet._
+
+## 0.10.0 (2026-12-12)
+
 - **Review agents' labels line up on the console.** The configured
   agents list, the `Started Agents:` and `Finished Agents:` lines, and
   the review table pad each label's agent number, harness, and provider
