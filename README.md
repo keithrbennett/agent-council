@@ -1174,9 +1174,12 @@ if the consolidation succeeded.
   report would get, or the name of its `_findings` or `_meta` file, already
   exists (as it does when the same model configuration, meaning harness,
   provider, and model, consolidated the run before), nothing runs; rename
-  or delete the file or files the message lists to redo it. Reports
-  from different model configurations have different names and sit side
-  by side, so you can compare their syntheses.
+  or delete the file or files the message lists to redo it. `run.json`
+  keeps the earlier consolidation's entry, so after a redo two entries
+  name the same report file: the later one describes the file now there,
+  and the earlier one the report you renamed or deleted.
+  Reports from different model configurations have different names and sit
+  side by side, so you can compare their syntheses.
 - **The run needs at least one analyst report written by
   agent-council**: the prompt and config copies are found through the
   reports' front matter (`prompt_file` and `config_file`, with

@@ -24,6 +24,10 @@
   bubblewrap built into its binary, whose user namespaces Ubuntu's
   AppArmor strips of root powers), and gives an AppArmor profile that
   fixes it, how to remove it, and what it loosens.
+- **The README says what `run.json` keeps when a consolidation is
+  redone.** After you rename or delete a consolidated report and run
+  `--consolidate` again with the same model configuration, `run.json`
+  keeps both consolidations' entries, which name the same report file.
 
 ## 0.9.0 (2026-12-10)
 
