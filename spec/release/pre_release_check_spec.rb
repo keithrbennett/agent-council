@@ -25,6 +25,12 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
 
   after { FileUtils.remove_entry(tmp_root) }
 
+  it 'can be loaded from bin/pre-release-check without running the check' do
+    allow(described_class).to receive(:new)
+    load File.expand_path('../../bin/pre-release-check', __dir__)
+    expect(described_class).not_to have_received(:new)
+  end
+
   def ci_run(id, status: 'completed', conclusion: 'success', event: 'push',
     created_at: '2026-12-01T00:00:00Z')
     { 'databaseId' => id, 'headSha' => head_sha, 'status' => status,
@@ -431,6 +437,15 @@ RSpec.describe AgentCouncil::Release::PreReleaseCheck do
     out, status = Open3.capture2e(RbConfig.ruby, script, 'extra-arg')
     expect(status.exitstatus).to eq(1)
     expect(out).to include('Usage: bin/pre-release-check [--rerun-ci]')
+  end
+
+  it 'runs bin/pre-release-check when loaded as `bundle exec ./bin/pre-release-check` loads it' do
+    project_root = File.expand_path('../..', __dir__)
+    # Bundler loads the script by its absolute path, leaving $PROGRAM_NAME as typed.
+    loader = '$PROGRAM_NAME = "./bin/pre-release-check"; load File.expand_path("bin/pre-release-check")'
+    out, status = Open3.capture2e(RbConfig.ruby, '-e', loader, '--', '--bogus', chdir: project_root)
+    expect(status.exitstatus).to eq(1)
+    expect(out).to include('invalid option: --bogus')
   end
 
   it 'rejects unrecognized arguments in rake release:check[...]' do

@@ -49,6 +49,7 @@ module AgentCouncil
           warn("WARNING: RELEASE_NOTES.md section for #{@version} is empty; add or consolidate notes " \
                '(e.g. from any prerelease sections) before running bin/pre-release-check.')
         end
+        print_breaking_release_reminder(notes_source)
         print_next_steps
       end
 
@@ -135,6 +136,36 @@ module AgentCouncil
           "Unreleased heading is for #{heading_version}, not #{@version}. " \
           "Update RELEASE_NOTES.md or bump #{heading_version}."
         )
+      end
+
+      # Breaking changes are allowed in a new major version or, while the major version is 0, in a
+      # new minor version (as in 0.2.0). Compared with the latest dated release in RELEASE_NOTES.md
+      # (for a stable version, the latest stable one), so finalizing 0.10.0 after 0.10.0.pre.N
+      # still gets the reminder, but 0.10.0.pre.2 after 0.10.0.pre.1 does not.
+      private def print_breaking_release_reminder(notes_source)
+        baseline = breaking_release_baseline(notes_source)
+        target = Gem::Version.new(@version)
+        return unless baseline && (breaking_key(target) <=> breaking_key(baseline)).positive?
+
+        kind = target.segments.first > baseline.segments.first ? 'major' : 'minor'
+        puts
+        line = breaking_key(target).join('.')
+        puts "NOTE: #{@version} is in a new #{kind} version, #{line}, since #{baseline}, so it may carry " \
+             'breaking changes.'
+        puts '  Before committing, make sure RELEASE_NOTES.md describes any breaking changes since'
+        puts "  #{baseline}, with migration notes for users."
+      end
+
+      private def breaking_release_baseline(notes_source)
+        released = ReleaseMetadata.released_versions(notes_source)
+        released = released.reject(&:prerelease?) unless Gem::Version.new(@version).prerelease?
+        released.max
+      end
+
+      # The leading version segments a breaking release increases: [major], or [0, minor] in 0.x.
+      private def breaking_key(version)
+        segments = version.release.segments
+        segments.first.zero? ? segments.first(2) : segments.first(1)
       end
 
       private def print_next_steps

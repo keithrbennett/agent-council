@@ -31,9 +31,11 @@ the commit SHA it was built from and the gem's SHA256. That gem file is the
 authoritative release artifact; do not rebuild it after tagging. Tagging,
 pushing, and `gem push` remain manual steps.
 
-The check requires the [GitHub CLI](https://cli.github.com/) (`gh`),
-authenticated with `gh auth login`. Listing and watching runs needs Actions read
-access; dispatching a new run also needs Actions write access.
+The check requires the [GitHub CLI](https://cli.github.com/) (`gh`). Run
+`gh auth status` to verify the login, or `gh auth login` to authenticate.
+Listing and watching runs needs Actions read access; dispatching a new run,
+including with `--rerun-ci`, also needs Actions write access. The installed
+`gh` must support `gh run list --commit`; check with `gh run list --help`.
 
 ## Pre-Release Checklist
 
@@ -66,12 +68,27 @@ The task:
     `## <x.y.z> (YYYY-MM-DD)`)
   - for an `## Unreleased` heading, inserts `## VERSION (YYYY-MM-DD)` below it
     and leaves `_No entries yet._` under `## Unreleased` for the next cycle
+- for a release that may carry breaking changes (see [Version
+  Numbering](#version-numbering)), reminds you to make sure `RELEASE_NOTES.md`
+  describes any, with migration notes. It compares the version with the latest
+  dated release in `RELEASE_NOTES.md` (for a stable version, the latest stable
+  one), so finalizing `0.5.0` after `0.5.0.pre.N` gets the reminder too when
+  `RELEASE_NOTES.md` has an earlier stable release; with none (a first stable
+  release), there is no reminder.
 - prints the `git diff`, commit, push, and check commands to run next
 
-Review the diff and check that `RELEASE_NOTES.md`, `README.md`, and other docs
-are accurate and up to date.
+Then check code quality and documentation:
+
+- [ ] **Tests**: `bundle exec rspec` passes
+- [ ] **Lint**: `bundle exec rubocop` reports no offenses (the pre-commit hook
+  enabled by `bin/setup-hooks` runs this and the tests)
+- [ ] **Docs**: Review the diff and check that `RELEASE_NOTES.md`, `README.md`,
+  and other docs are accurate and up to date
 
 ### 2. Commit, push, and run pre-release checks
+
+If you resume in a new shell at any point from here on, set `VERSION=...` again
+first.
 
 - [ ] **Working tree**: Review `git status` for stray or untracked files
 
@@ -105,9 +122,27 @@ This installs `pkg/release/agent-council-$VERSION.gem` (built by
 `AGENT_COUNCIL_OPTS` unset and Bundler unbundled), prints the resolved path and
 SHA256, and verifies the installed `agent-council`, `agent-council-ps`, and
 `pi-models` executables as well as packaged docs, examples, and prompt
-templates. Pass a path explicitly if needed (for example, to test a gem built by
-`rake build`):
+templates. The gem is installed with `--ignore-dependencies`, after the
+installed gems its declared runtime dependencies resolve to (and theirs,
+recursively) are copied into the temporary directory, leaving out default gems,
+which load from Ruby's own library directory. Nothing is downloaded, so the
+dependencies must already be installed (`bundle install`). A dependency missing
+from the gemspec is not found, unless a declared dependency depends on it or it
+is a default gem. Pass a path explicitly if needed (for example, to test a gem
+built by `rake build`):
 `bundle exec rake "release:smoke_test[path/to/agent-council-$VERSION.gem]"`.
+
+- [ ] **Optionally, try it on a real project**: Install the gem, run a council
+  in a test project (for example, the smoke-test prompt and config under
+  [Running](README.md#running) in the README), then uninstall it. It installs
+  into your default gem directory, so uninstall it afterward to avoid shadowing
+  your development setup:
+
+```bash
+gem install "./pkg/release/agent-council-$VERSION.gem"
+# ...run agent-council in a test project...
+gem uninstall agent-council -v "$VERSION"
+```
 
 ### 3. Tag and push
 
@@ -158,9 +193,30 @@ When you begin work toward the next version (for example, `0.5.0`):
   `rake release:bump[...]` has exactly one unreleased heading to finalize.
 - Optionally bump `lib/agent_council/version.rb` to `0.5.0.pre`.
 
+## Version Numbering
+
+Follow [Semantic Versioning](https://semver.org/):
+
+- **Major (X.0.0)**: Breaking changes
+- **Minor (x.Y.0)**: New features, backward compatible
+- **Patch (x.y.Z)**: Bug fixes, backward compatible
+- **Pre-release**: `X.Y.Z.pre` in `lib/agent_council/version.rb` during
+  development, `X.Y.Z.pre.N` for a published prerelease
+
+While the major version is 0, as now, a minor release may also carry breaking
+changes (as 0.2.0 did); patch releases stay backward compatible.
+
 ## Rollback
 
 If a critical issue is discovered after release:
 
 1. Yank the gem: `gem yank agent-council -v "$VERSION"`
 2. Fix the issue in a new patch version and release following this checklist.
+
+## Notes
+
+- GitHub Actions runs `ci.yml` (RSpec and RuboCop) and `security.yml` on
+  pushes and pull requests to `main` and on demand, and `security.yml` also
+  weekly; see [CI status](CONTRIBUTING.md#ci-status).
+- `bin/setup-hooks` enables the pre-commit hook that runs RuboCop and RSpec
+  (see [CONTRIBUTING.md](CONTRIBUTING.md)).

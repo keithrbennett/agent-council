@@ -53,6 +53,18 @@ RSpec.describe AgentCouncil::Release::CommandExecution do
   end
 
   describe '#run_interactive' do
+    it 'runs an array command via Kernel.system' do
+      allow(Kernel).to receive(:system).with('gh', 'run', 'watch').and_return(true)
+      expect { runner.run_interactive(%w[gh run watch]) }.to output("→ gh run watch\n").to_stdout
+      expect(Kernel).to have_received(:system).with('gh', 'run', 'watch')
+    end
+
+    it 'runs a string command via Kernel.system' do
+      allow(Kernel).to receive(:system).with('echo hi').and_return(true)
+      expect { runner.run_interactive('echo hi') }.to output("→ echo hi\n").to_stdout
+      expect(Kernel).to have_received(:system).with('echo hi')
+    end
+
     it 'runs the command via system and succeeds on exit 0' do
       expect { runner.run_interactive([RbConfig.ruby, '-e', 'exit 0']) }
         .to output(/→ /).to_stdout

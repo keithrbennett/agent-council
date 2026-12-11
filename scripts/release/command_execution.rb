@@ -14,7 +14,7 @@ module AgentCouncil
       # Runs a command attached to the current terminal (TTY), e.g. `gh run watch`.
       def run_interactive(cmd)
         puts "→ #{command_display(cmd)}"
-        result = cmd.is_a?(Array) ? system(*cmd) : system(cmd)
+        result = cmd.is_a?(Array) ? Kernel.system(*cmd) : Kernel.system(cmd)
         Release.abort_with("Command not found: #{command_display(cmd)}") if result.nil?
         Release.abort_with("Command failed: #{command_display(cmd)}") unless result
       end

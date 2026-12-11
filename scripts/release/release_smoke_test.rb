@@ -47,6 +47,7 @@ module AgentCouncil
           # symlinks (on macOS the temporary directory is under the symlink /var).
           @gem_home = File.realpath(gem_home)
           @installed_gem = File.join(@gem_home, 'gems', spec.full_name)
+          stage_dependencies(spec)
           install(gem_file)
           failures = checks(version).filter_map { |name, check| report(name, check.call) }
           if failures.any?
@@ -79,6 +80,87 @@ module AgentCouncil
         Gem::Package.new(gem_file.to_s).spec
       rescue Gem::Package::FormatError, Gem::Security::Exception, ArgumentError, Zlib::Error => e
         Release.abort_with("#{gem_file} is not a valid gem: #{e.message}")
+      end
+
+      # Copies the installed gems that the gem's declared runtime dependencies resolve to
+      # (recursively) into the temporary gem directory: their files, compiled extensions and
+      # specification, so `gem install --ignore-dependencies` leaves them loadable. Copying
+      # avoids reinstalling, which would recompile native extensions. Default gems are left
+      # out; they load from Ruby's own library directory.
+      #
+      # Each is copied into the layout of a gem installed there, whatever its own layout, since
+      # a dependency from a Bundler path or git source lives in a checkout, with a gemspec that
+      # is not named for its version. From a checkout, only the files its spec lists are
+      # copied, leaving out .git and other files the gem would not package.
+      private def stage_dependencies(spec)
+        dependency_closure(spec).reject(&:default_gem?).each do |dep|
+          stage_gem_files(dep, File.join(@gem_home, 'gems', dep.full_name))
+          stage_directory(dep.extension_dir, File.join(@gem_home, 'extensions', Gem::Platform.local.to_s,
+            Gem.extension_api_version, dep.full_name))
+          specifications = File.join(@gem_home, 'specifications')
+          FileUtils.mkdir_p(specifications)
+          File.write(File.join(specifications, "#{dep.full_name}.gemspec"), dep.to_ruby)
+        end
+      end
+
+      # An installed gem's directory holds only what the gem packaged, so it is copied whole (its
+      # cached specification may list only some files). A checkout is anywhere else.
+      private def stage_gem_files(dep, target)
+        installed_dir = File.join(dep.base_dir, 'gems', dep.full_name)
+        return stage_directory(dep.full_gem_path, target) if
+          File.expand_path(dep.full_gem_path) == File.expand_path(installed_dir)
+
+        checkout_files(dep).each do |file|
+          FileUtils.mkdir_p(File.dirname(File.join(target, file)))
+          FileUtils.cp(File.join(dep.full_gem_path, file), File.join(target, file))
+        end
+      end
+
+      # The files a checkout's spec lists, which must exist; otherwise the staged gem would lack
+      # its code and fail later with an unexplained LoadError. Symlinks are followed, since
+      # staging needs only loadable content: one to a file is copied as a file, and a dangling
+      # one counts as missing. A directory entry (as from a Dir['lib/**/*'] glob), or a symlink
+      # to one, is skipped; files under it that the spec lists are copied themselves.
+      private def checkout_files(dep)
+        missing = dep.files.reject { |file| File.exist?(File.join(dep.full_gem_path, file)) }
+        unless missing.empty?
+          Release.abort_with("Runtime dependency #{dep.full_name} lists file(s) missing from " \
+                             "#{dep.full_gem_path}: #{missing.join(', ')}")
+        end
+
+        if dep.files.empty?
+          Release.abort_with("Runtime dependency #{dep.full_name} in #{dep.full_gem_path} lists no files " \
+                             'to stage (is it a Bundler path source without a gemspec?)')
+        end
+        files = dep.files.reject { |file| File.directory?(File.join(dep.full_gem_path, file)) }
+        return files unless files.empty?
+
+        Release.abort_with("Runtime dependency #{dep.full_name} in #{dep.full_gem_path} lists only " \
+                           'directories, no files to stage')
+      end
+
+      private def stage_directory(source, target)
+        return unless File.directory?(source)
+
+        FileUtils.mkdir_p(File.dirname(target))
+        FileUtils.cp_r(source, target)
+      end
+
+      # Includes default gems, and what they depend on, since one could depend on a gem that is
+      # not a default gem.
+      private def dependency_closure(spec, visited = {})
+        spec.runtime_dependencies.each do |dependency|
+          dep = dependency.to_spec
+          next if visited.key?(dep.full_name)
+
+          visited[dep.full_name] = dep
+          dependency_closure(dep, visited)
+        end
+        visited.values
+      rescue Gem::MissingSpecError => e
+        # Also raised (as MissingSpecVersionError) when only other versions are installed.
+        Release.abort_with('A runtime dependency is not installed at a version the gem accepts ' \
+                           "(run bundle install): #{e.message}")
       end
 
       # Each check returns nil on success, or a failure message.

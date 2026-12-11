@@ -86,6 +86,15 @@ RSpec.describe AgentCouncil::Release::ReleaseMetadata do
     end
   end
 
+  describe '.released_versions' do
+    it 'returns every dated release version, prereleases included, in file order' do
+      notes = "# Release Notes\n\n## Unreleased\n\n## 0.4.0.pre.1 (2026-11-25)\n\n" \
+              "## v0.3.0 (2026-11-20) (Breaking)\n\n## 0.2.0 (2026-11-19)\n"
+      expected = %w[0.4.0.pre.1 0.3.0 0.2.0].map { |version| Gem::Version.new(version) }
+      expect(described_class.released_versions(notes)).to eq(expected)
+    end
+  end
+
   describe '.latest_released_version' do
     it 'returns the highest dated release version' do
       notes = "# Release Notes\n\n## 0.4.0 (unreleased)\n\n## 0.3.0 (2026-11-20)\n\n## 0.2.0 (2026-11-19)\n"

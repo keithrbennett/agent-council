@@ -70,14 +70,18 @@ module AgentCouncil
         section.any? { |line| substantive_line?(line) }
       end
 
-      def self.latest_released_version(source)
-        versions = source.lines.filter_map do |line|
+      # The versions of the finalized, dated release headings, as Gem::Versions.
+      def self.released_versions(source)
+        source.lines.filter_map do |line|
           match = line.match(DATED_RELEASE_HEADING)
           next unless match && valid_version?(match[:version])
 
           Gem::Version.new(match[:version])
         end
-        versions.max
+      end
+
+      def self.latest_released_version(source)
+        released_versions(source).max
       end
 
       def self.unreleased_content?(source)

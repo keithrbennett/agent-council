@@ -4,18 +4,22 @@
 require 'optparse'
 require_relative '../scripts/release/pre_release_check'
 
-options = { rerun_ci: false }
-parser = OptionParser.new do |opts|
-  opts.banner = 'Usage: bin/pre-release-check [--rerun-ci]'
-  opts.on('--rerun-ci', 'Start a fresh CI run even if HEAD already passed') do
-    options[:rerun_ci] = true
+# Compared expanded, since `bundle exec ./bin/pre-release-check` loads this file by its absolute
+# path but leaves $PROGRAM_NAME as typed.
+if File.expand_path(__FILE__) == File.expand_path($PROGRAM_NAME)
+  options = { rerun_ci: false }
+  parser = OptionParser.new do |opts|
+    opts.banner = 'Usage: bin/pre-release-check [--rerun-ci]'
+    opts.on('--rerun-ci', 'Start a fresh CI run even if HEAD already passed') do
+      options[:rerun_ci] = true
+    end
   end
-end
-begin
-  parser.parse!
-rescue OptionParser::ParseError => e
-  abort "#{e.message}\n#{parser}"
-end
-abort parser.to_s unless ARGV.empty?
+  begin
+    parser.parse!
+  rescue OptionParser::ParseError => e
+    abort "#{e.message}\n#{parser}"
+  end
+  abort parser.to_s unless ARGV.empty?
 
-AgentCouncil::Release::PreReleaseCheck.new(**options).call
+  AgentCouncil::Release::PreReleaseCheck.new(**options).call
+end
