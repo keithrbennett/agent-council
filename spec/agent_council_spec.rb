@@ -2317,11 +2317,6 @@ RSpec.describe AgentCouncil do
   end
 
   describe '.missing_agents' do
-    it "skips an entry it can't label" do
-      config = { 'agents' => [{ 'harness' => 'claude', 'model' => 'claude-opus-5-5' }, 'junk'] }
-      expect(described_class.missing_agents(config, [])).to eq([])
-    end
-
     it 'lists configured agents without a report, labeled as reports are' do
       zai = { 'provider' => 'zai', 'model' => 'glm-5.3' }
       config = { 'agents' => [zai, zai, { 'provider' => 'openai', 'model' => 'gpt-x' }] }

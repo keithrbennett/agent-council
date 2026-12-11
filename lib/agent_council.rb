@@ -931,12 +931,6 @@ module AgentCouncil
     puts "\n--- Consolidation #{ok ? 'complete' : 'error'} ---"
   end
 
-  # True if a config entry (agent or consolidator) has the string 'provider'
-  # and 'model' fields its label is made from.
-  module_function def labelable_entry?(entry)
-    entry.is_a?(Hash) && entry['provider'].is_a?(String) && entry['model'].is_a?(String)
-  end
-
   # The keys every config entry (agent or consolidator) must give, each a
   # nonblank string. None has a default: a default harness or provider
   # would go stale as harnesses change, so a config says what it runs.
@@ -1504,13 +1498,15 @@ module AgentCouncil
   # and needn't be a failure: the run may have been interrupted, or a
   # report removed. An agent the config copy gives an unknown harness is
   # still listed: it needs no known harness to be labeled, and the config may
-  # come from a newer version.
+  # come from a newer version. Every released version validated the agents
+  # before writing the copy, so each is a mapping giving provider and model
+  # as strings, and its harness too, except in a 0.1.0 run's copy, whose
+  # agents all ran under pi (Harnesses.name_of reads a missing harness as
+  # pi's).
   module_function def missing_agents(config, reports, analyst_runs = [])
     agents = config['agents'].is_a?(Array) ? config['agents'] : []
     present = reports.map(&:first)
     agents.each_with_index.filter_map do |agent, i|
-      next unless labelable_entry?(agent)
-
       label = agent_descriptor(agent, i + 1)
       next if present.include?(label)
 
