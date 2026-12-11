@@ -362,14 +362,59 @@ module AgentCouncil
     "#{prompt.chomp}\n\n#{addendum}"
   end
 
-  # An agent's label everywhere it is shown (startup list, start and finish
-  # lines, result tables, report sources, findings legend, and consolidation
-  # prompts): "#<index> <harness> / <provider> / <model>", or without the
-  # index when there is none (the consolidator). missing_agents matches
-  # reports by it.
+  # An agent's label: "#<index> <harness> / <provider> / <model>", or
+  # without the index when there is none (the consolidator). It identifies
+  # the agent, unpadded, everywhere: report sources, the findings legend,
+  # consolidation prompts, run.json, and missing_agents' matching of
+  # reports. The console shows it too, but in the startup list, the start
+  # and finish lines, and the result table it shows analysts' labels
+  # padded so that their parts line up (see aligned_labels, which keys
+  # them by this one).
   module_function def agent_label(harness, provider, model, index = nil)
     plain = "#{harness} / #{provider} / #{model}"
     index ? "##{index} #{plain}" : plain
+  end
+
+  # Analysts' labels as shown on the console, padded so that their agent
+  # numbers, harnesses, providers, and models line up in the startup list,
+  # the start and finish lines, and the result table. Display only: reports,
+  # run.json, and the consolidator keep the unpadded labels. Padded by
+  # characters, not display width (see display_width): harness and provider
+  # names are ASCII in practice, and the model, which may not be, is last
+  # and unpadded.
+  #
+  # agents: the config's analyst entries, in order (agent #1 first),
+  # already validated (see entry_error), so that each gives its harness,
+  # provider, and model as strings.
+  # Returns a Hash with one entry per agent, in the same order: the key is
+  # its unpadded agent_label, as run_agent reports it, and the value is
+  # the padded label to print in its place ({} for no agents). E.g.:
+  #
+  #   {
+  #     '#1 muse / meta / muse-ember-1.1'   => '#1 muse / meta     / muse-ember-1.1',
+  #     '#2 pi / deepseek / deepseek-flash' => '#2 pi   / deepseek / deepseek-flash'
+  #   }
+  module_function def aligned_labels(agents)
+    return {} if agents.empty?
+
+    # A table with one row per agent, holding the four strings its label is
+    # made of, so that each column can be measured: [agent number, harness,
+    # provider, model], e.g. ['#1', 'muse', 'meta', 'muse-ember-1.1'].
+    rows = agents.each_with_index.map do |agent, i|
+      harness, provider, model = agent.values_at('harness', 'provider', 'model')
+      ["##{i + 1}", harness, provider, model]
+    end
+
+    # One template for all the labels, from each column's widest value:
+    # agent numbers right-aligned, harnesses and providers left-aligned,
+    # models as they are (e.g. "%2s %-4s / %-8s / %s").
+    widths = rows.transpose.map { |column| column.map(&:length).max }
+    template = "%#{widths[0]}s %-#{widths[1]}s / %-#{widths[2]}s / %s"
+    rows.each.with_index(1).to_h do |(number, harness, provider, model), index|
+      plain = agent_label(harness, provider, model, index)          # "#1 muse / meta / muse-ember-1.1"
+      aligned = format(template, number, harness, provider, model)  # "#1 muse / meta     / muse-ember-1.1"
+      [plain, aligned]
+    end
   end
 
   # The consolidator's substantive prompt: the instructions template, the
@@ -802,10 +847,11 @@ module AgentCouncil
   # for usage_cells), then the failures' errors, if any, listed below the
   # table so long messages don't widen it. Report filenames
   # aren't shown: an analyst's is found by its agent number, and the
-  # consolidated report is at the run dir's top level.
-  module_function def format_result_table(results)
+  # consolidated report is at the run dir's top level. display: labels to
+  # show in the Agent column in place of the results' (see aligned_labels).
+  module_function def format_result_table(results, display: {})
     rows = results.map do |label, ok, _detail, elapsed, usage|
-      [ok ? '✓' : '✗', format_duration(elapsed), label, *usage_cells(usage)]
+      [ok ? '✓' : '✗', format_duration(elapsed), display.fetch(label, label), *usage_cells(usage)]
     end
     table = [RESULT_HEADINGS, *rows]
     widths = table.transpose.map { |column| column.map { |cell| display_width(cell) }.max }
@@ -1245,10 +1291,9 @@ module AgentCouncil
     # so), to show which of the defaults was picked up.
     puts
     puts_paths(argv[1] ? relative_path(config_path) : "[default] #{config_path}", prompt_path, run_dir)
+    display = aligned_labels(agents)
     puts "\nConfigured Review Agents (#{agents.size}):"
-    agents.each_with_index do |agent, i|
-      puts "  #{agent_descriptor(agent, i + 1)}"
-    end
+    display.each_value { |shown| puts "  #{shown}" }
     puts "\nConfigured Consolidator Agent:\n  #{agent_descriptor(consolidator)}" if consolidator
     puts_ps_hint
     puts "\nStarted Agents:"
@@ -1269,12 +1314,13 @@ module AgentCouncil
       end
     end
     # Printed here, in the main thread, as everything is (see WorkerPool).
-    progress = ProgressPrinter.new(agents.size)
+    progress = ProgressPrinter.new(agents.size, display: display)
     results =
       begin
         pool.collect(on_spawn: progress.method(:started)) do |label, ok, detail, elapsed, _usage, warnings|
           duration = format_duration(elapsed)
-          line = ok ? "  ✓ #{duration}  #{label}" : "  ✗ #{duration}  #{label}\n      #{detail}"
+          shown = display.fetch(label, label)
+          line = ok ? "  ✓ #{duration}  #{shown}" : "  ✗ #{duration}  #{shown}\n      #{detail}"
           progress.finished(label, [line, *warning_lines(warnings)])
         end
       rescue
@@ -1284,7 +1330,7 @@ module AgentCouncil
 
     failed = results.count { |_, ok, _| !ok }
     puts "\nReviews (in #{relative_path(reviews_dir)}):"
-    puts format_result_table(results)
+    puts format_result_table(results, display: display)
     puts "\n--- Reviews complete (#{results.size - failed}/#{results.size} succeeded" \
       "#{usage_summary(results.map { |_, _, _, _, usage| usage })}) ---"
     # Written now, so it's there even if the consolidation is interrupted.

@@ -45,4 +45,10 @@ RSpec.describe AgentCouncil::ProgressPrinter do
     printer.flush_held
     expect(out.string).to end_with("Finished Agents:\n  ✓ 00:00:01  #1 a / m1\n")
   end
+
+  it 'prints the display label given for an agent in its pid line' do
+    printer = described_class.new(1, out: out, display: { '#1 a' => '#1 a  (shown)' })
+    printer.started('#1 a', 7)
+    expect(out.string).to eq("  - pid 7  #1 a  (shown)\n")
+  end
 end

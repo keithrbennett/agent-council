@@ -517,7 +517,12 @@ RSpec.describe 'agent-council end to end' do
     status = run_council
 
     expect(status.exitstatus).to eq(0), output_report
-    expect(out).to include('#1 pi / done / m1', '#2 claude / anthropic / denied')
+    # Aligned on the console; reports and the consolidator get plain labels.
+    expect(out).to include("Configured Review Agents (2):\n  #1 pi     / done      / m1\n  " \
+      "#2 claude / anthropic / denied\n")
+    expect(out).to match(%r{^  - pid \d+  #1 pi     / done      / m1$})
+    expect(out).to match(%r{^  ✓ \S+  #1 pi     / done      / m1$}) # finish line
+    expect(out).to match(%r{^  ✓   \S+  #1 pi     / done      / m1  +\S}) # result table row
     expect(out).to include("Configured Consolidator Agent:\n  claude / anthropic / split")
     warning = 'Warning: Claude Code refused 1 tool call: Bash (make)'
     expect(out).to match(%r{^  ✓ \S+  #2 claude / anthropic / denied\n      #{Regexp.escape(warning)}$})

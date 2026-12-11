@@ -123,8 +123,13 @@ printed as agents start and finish, result tables, the consolidation prompt
 (both report headings and agents without a report), a consolidated report's
 `sources` front matter and `### Sources` table, and the findings file's legend.
 Including the harness everywhere disambiguates runs that use the same provider
-and model under different harnesses. (`agent-council-ps` uses its own
-process-line layout since it reads OS command lines rather than config entries.)
+and model under different harnesses. On the console (the startup list, the
+start and finish lines, and the review table), analysts' labels are padded so
+that their parts line up (`#1 muse / meta     / muse-ember-1.1`); everything
+that identifies an agent by its label (report sources, the findings legend,
+consolidation prompts, `run.json`) keeps it unpadded. (`agent-council-ps` uses
+its own process-line layout since it reads OS command lines rather than config
+entries.)
 
 The Ruby program owns orchestration and invokes the harness once per configured
 agent.

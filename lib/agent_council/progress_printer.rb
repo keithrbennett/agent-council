@@ -20,9 +20,12 @@ module AgentCouncil
     end
 
     # agent_count: how many agents will report. Their labels must be
-    # unique, as analysts' are, carrying their agent numbers.
-    def initialize(agent_count, out: $stdout)
+    # unique, as analysts' are, carrying their agent numbers. display:
+    # labels to print in place of theirs in the pid lines (see
+    # AgentCouncil.aligned_labels); finish lines are printed as given.
+    def initialize(agent_count, out: $stdout, display: {})
       @agent_count = agent_count
+      @display = display
       @out = out
       @accounted = {} # labels of the agents that have started or finished
       @held = [] # finish lines not yet printed
@@ -30,7 +33,7 @@ module AgentCouncil
     end
 
     def started(label, pid)
-      self.class.puts_live([self.class.spawned_line(label, pid)], out: @out)
+      self.class.puts_live([self.class.spawned_line(@display.fetch(label, label), pid)], out: @out)
       @accounted[label] = true
       print_held
     end

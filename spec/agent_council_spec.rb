@@ -1612,6 +1612,27 @@ RSpec.describe AgentCouncil do
     end
   end
 
+  describe '.aligned_labels' do
+    it 'pads harnesses, providers, and agent numbers so the labels line up, keyed by agent_label' do
+      agents = [{ 'harness' => 'muse', 'provider' => 'meta', 'model' => 'muse-ember-1.1' },
+        { 'harness' => 'pi', 'provider' => 'deepseek', 'model' => 'deepseek-flash' }]
+      expect(described_class.aligned_labels(agents)).to eq(
+        '#1 muse / meta / muse-ember-1.1'   => '#1 muse / meta     / muse-ember-1.1',
+        '#2 pi / deepseek / deepseek-flash' => '#2 pi   / deepseek / deepseek-flash'
+      )
+    end
+
+    it 'right-aligns agent numbers once there are ten or more' do
+      agents = Array.new(10) { { 'harness' => 'pi', 'provider' => 'p', 'model' => 'm' } }
+      shown = described_class.aligned_labels(agents).values
+      expect(shown.values_at(0, 9)).to eq([' #1 pi / p / m', '#10 pi / p / m'])
+    end
+
+    it 'is empty without agents' do
+      expect(described_class.aligned_labels([])).to eq({})
+    end
+  end
+
   describe '.format_result_table' do
     it 'right-aligns the usage columns, listing errors below the table' do
       usage = { 'input' => 500, 'cache_read' => 1000, 'output' => 20, 'cost' => 0.123 }
@@ -1632,6 +1653,19 @@ RSpec.describe AgentCouncil do
         '  Ok  Duration  Agent            In  Cached  Out  Est. Cost',
         '  ✓   00:01:01  claude/opus       -       -    -          -',
         '  ✓   00:00:03  #2 openai/gpt-x   -       -    -          -',
+      ])
+    end
+
+    it 'shows the display labels given in the Agent column, and the results\' labels in errors' do
+      results = [['#1 pi / p / m', false, 'exit 1', 1], ['#2 claude / q / n', true, 'b.md', 1]]
+      display = { '#1 pi / p / m' => '#1 pi     / p / m' }
+      expect(described_class.format_result_table(results, display: display)).to eq([
+        '  Ok  Duration  Agent              In  Cached  Out  Est. Cost',
+        '  ✗   00:00:01  #1 pi     / p / m   -       -    -          -',
+        '  ✓   00:00:01  #2 claude / q / n   -       -    -          -',
+        '',
+        '  Errors:',
+        '    #1 pi / p / m: exit 1',
       ])
     end
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Review agents' labels line up on the console.** The configured
+  agents list, the `Started Agents:` and `Finished Agents:` lines, and
+  the review table pad each label's agent number, harness, and provider
+  to a common width, so harnesses, providers, and models start in the
+  same columns (`#1 muse / meta     / muse-ember-1.1`). Reports,
+  `run.json`, and the consolidator still get the labels unpadded.
 - **A Muse agent whose tools couldn't run now gets a warning.** When
   `muse` can't set up a tool call's environment, the call fails before
   running, and the agent carries on without that tool. With `1.4.28`
