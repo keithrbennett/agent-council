@@ -1063,7 +1063,7 @@ module AgentCouncil
   # The line above and below the help text's header.
   HELP_RULE = ('=' * 79).freeze
 
-  # Shown above the header for --help, not on usage errors. Indented two
+  # Shown above the header by help_with_logo. Indented two
   # columns, it is 77 wide, about centered within HELP_RULE.
   LOGO = <<~'TEXT'.gsub(/^/, '  ').freeze
        _   ___ ___ _  _ _____                  [o_o]---.
@@ -1116,9 +1116,7 @@ module AgentCouncil
       end
 
       opts.on('-h', '--help', 'Show this help and exit') do
-        # The logo goes inside the header's top rule, with a lighter one
-        # between the two.
-        puts opts.to_s.sub(HELP_RULE) { "#{HELP_RULE}\n#{LOGO}#{'-' * HELP_RULE.size}" }
+        puts help_with_logo(opts)
         exit 0
       end
 
@@ -1153,6 +1151,14 @@ module AgentCouncil
       opts.separator '  agent-council -o tmp/council my-analysis-prompt.md'
       opts.separator "  agent-council --consolidate #{DEFAULT_REPORTS_DIR_NAME}/2026-09-03/09-14-02"
     end
+  end
+
+  # The help text with the logo, for --help and for a command line with no
+  # prompt file. Other usage errors print the help text without it, to keep
+  # the options close to the error. The logo goes inside the header's top
+  # rule, with a lighter one between the two.
+  module_function def help_with_logo(parser)
+    parser.to_s.sub(HELP_RULE) { "#{HELP_RULE}\n#{LOGO}#{'-' * HELP_RULE.size}" }
   end
 
   module_function def main(argv)
@@ -1206,7 +1212,11 @@ module AgentCouncil
 
     prompt_path = argv[0]
 
-    if prompt_path.nil? || argv.length > 2
+    if prompt_path.nil?
+      warn help_with_logo(parser)
+      exit 1
+    end
+    if argv.length > 2
       warn parser
       exit 1
     end

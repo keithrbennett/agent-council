@@ -628,13 +628,26 @@ RSpec.describe AgentCouncil do
         .and output("#{described_class::PROJECT_URL}\n").to_stdout
     end
 
-    # The usage error examples below expect the usage without the logo.
-    it 'prints the logo and the usage, in one box, and exits 0 for --help' do
-      rule = described_class::HELP_RULE
-      usage = described_class.option_parser.to_s.delete_prefix("#{rule}\n")
-      expect { described_class.main(['--help']) }
-        .to exit_with(0)
-        .and output("#{rule}\n#{described_class::LOGO}#{'-' * rule.size}\n#{usage}").to_stdout
+    describe 'help with the logo' do
+      let(:help_with_logo) do
+        rule = described_class::HELP_RULE
+        usage = described_class.option_parser.to_s.delete_prefix("#{rule}\n")
+        "#{rule}\n#{described_class::LOGO}#{'-' * rule.size}\n#{usage}"
+      end
+
+      it 'prints the logo and the usage, in one box, and exits 0 for --help' do
+        expect { described_class.main(['--help']) }
+          .to exit_with(0)
+          .and output(help_with_logo).to_stdout
+      end
+
+      it 'prints the same on stderr and exits 1 when given no prompt file' do
+        [[], %w[-o reports]].each do |args|
+          expect { described_class.main(args) }
+            .to exit_with(1)
+            .and output(help_with_logo).to_stderr
+        end
+      end
     end
 
     it 'has a logo that fits within the help rules' do
@@ -648,12 +661,10 @@ RSpec.describe AgentCouncil do
         .and output("invalid option: --no-such-option\n#{described_class.option_parser}").to_stderr
     end
 
-    [[], %w[a.md b.yml c]].each do |args|
-      it "prints usage and exits 1 when given #{args.size} positional arguments" do
-        expect { described_class.main(args) }
-          .to exit_with(1)
-          .and output(described_class.option_parser.to_s).to_stderr
-      end
+    it 'prints usage without the logo and exits 1 when given too many arguments' do
+      expect { described_class.main(%w[a.md b.yml c]) }
+        .to exit_with(1)
+        .and output(described_class.option_parser.to_s).to_stderr
     end
 
     # The finish line is held until every agent has started; a worker that

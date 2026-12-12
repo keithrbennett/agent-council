@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-_No entries yet._
+- **Running `agent-council` with no prompt file prints the logo too.** The
+  help text it prints is now the same as `--help`'s. Other usage errors
+  still print the help text without the logo.
 
 ## 0.11.0 (2026-12-13)
 
