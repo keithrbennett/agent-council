@@ -987,7 +987,7 @@ RSpec.describe 'agent-council end to end' do
     run = JSON.parse(File.read(reports('run.json').first))
     expect(run['analysts'].first['usage'])
       .to eq('input' => 1200, 'output' => 250, 'cache_read' => 300, 'cache_write' => 0)
-    expect(run['analysts'].first['warnings']).to eq(['Muse refused 1 tool call: bash'])
+    expect(run['analysts'].first['warnings']).to eq(['Muse refused 1 tool call: bash (needs approval)'])
     expect(run.values_at('known_cost', 'known_cost_runs')).to eq([nil, 0])
   end
 

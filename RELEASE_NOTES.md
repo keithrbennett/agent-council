@@ -10,6 +10,12 @@
   robot analysts report to a robot consolidator, which hands you one
   report. The logo, a small icon, and a social preview image are in the
   repository's `images/` directory, not in the gem.
+- **The warning about a Muse agent's refused tool calls says why.** It
+  gives the reason `muse` reported, if any, after the names of the tools
+  refused for it
+  (`Muse refused 1 tool call: bash (this action needs approval, ...)`).
+  It can't name the command, which `muse` leaves out of its output for a
+  refused call.
 
 ## 0.10.0 (2026-12-12)
 

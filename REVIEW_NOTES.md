@@ -231,7 +231,8 @@ step, as Claude Code's project settings do. The README states this.
   trusted), approval policy, approval judge, and OS sandboxing stay governed
   by the user's Muse Code configuration and defaults. Refused tool calls
   (`task.lifecycle.rejected` for `tool.*` tasks) are surfaced by
-  `MuseHarness.warnings`.
+  `MuseHarness.warnings`, with `muse`'s reason but not the command, which
+  the stream doesn't include for a refused call (checked with `1.4.28`).
 - **Web tools and contributor mode follow the user's Muse settings.**
   Neither `--disable-web-tools` nor `--contributor-mode` is passed, so a
   Muse agent has the web tools (`web_search`, `web_fetch`) and the

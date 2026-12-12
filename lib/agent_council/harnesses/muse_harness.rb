@@ -338,7 +338,9 @@ module AgentCouncil
       end
       private_class_method :meaningful_stderr_line
 
-      # Maximum distinct tool names listed in a warning.
+      # Maximum entries listed in a warning: reasons, with the tools refused
+      # for each (tools refused with no usable reason share one entry), or
+      # tools that could not run.
       MAX_LISTED_CALLS = 5
 
       # Muse's statement, in a failed task's reason, that a tool call never
@@ -350,13 +352,16 @@ module AgentCouncil
       # running`).
       ENVIRONMENT_BROKEN = 'The execution environment is broken'
 
-      # Longest failure reason quoted in a warning.
+      # Longest reason quoted in a warning.
       MAX_REASON_LENGTH = 200
 
       # Warnings about an agent, succeeded or not:
       # - tool calls Muse refused because headless mode cannot prompt for
       #   approval or a policy blocked them, reported as
-      #   `task.lifecycle.rejected` events for `tool.*` tasks;
+      #   `task.lifecycle.rejected` events for `tool.*` tasks, with Muse's
+      #   reasons. The refused command can't be named: `muse` 1.4.28's
+      #   stream has a call's command only in its output, and a refused
+      #   call has none;
       # - tool calls that never ran because their environment was broken,
       #   reported as `task.lifecycle.failed` events for `tool.*` tasks whose
       #   reason contains ENVIRONMENT_BROKEN, with the first one's reason.
@@ -366,7 +371,9 @@ module AgentCouncil
       # can leave its report short of what it delegated.
       def self.warnings(jsonl)
         tasks = tool_tasks(jsonl, 'task.lifecycle.rejected', 'task.lifecycle.failed')
-        denials = tasks.filter_map { |type, tool, _| tool if type == 'task.lifecycle.rejected' }
+        denials = tasks.filter_map do |type, tool, ev|
+          [tool, ev['reason']] if type == 'task.lifecycle.rejected'
+        end
         failures = tasks.filter_map do |type, tool, ev|
           reason = ev['reason']
           next unless type == 'task.lifecycle.failed' && reason.is_a?(String)
@@ -377,7 +384,7 @@ module AgentCouncil
         warnings = []
         unless denials.empty?
           warnings << listing("Muse refused #{denials.size} tool call#{'s' unless denials.size == 1}",
-            denials.uniq, MAX_LISTED_CALLS)
+            refusals_by_reason(denials), MAX_LISTED_CALLS)
         end
         unless failures.empty?
           tools = failures.map(&:first).uniq
@@ -387,6 +394,19 @@ module AgentCouncil
         end
         warnings
       end
+
+      # Refused calls, given as [tool, reason] pairs, as a warning lists them:
+      # for each distinct first line of a reason, the tools refused for it,
+      # then that line, so a reason several tools share is printed once. Tools
+      # refused with no usable reason are listed without one.
+      def self.refusals_by_reason(denials)
+        by_reason = denials.group_by { |_, reason| first_line(reason) if nonblank_text(reason) }
+        by_reason.map do |reason, calls|
+          tools = calls.map(&:first).uniq.join(', ')
+          reason ? "#{tools} (#{shorten(reason, MAX_REASON_LENGTH)})" : tools
+        end
+      end
+      private_class_method :refusals_by_reason
 
       # [payload type, tool name, lifecycle event] for each record of one of
       # lifecycle_types whose task was proposed as a `tool.*` task, matching

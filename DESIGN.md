@@ -902,7 +902,9 @@ muse exec --json --no-session-log --disable-request-user-input \
   configuration and defaults, as do web tools and contributor mode (neither
   `--disable-web-tools` nor `--contributor-mode` is passed). Any refused tool
   call (`task.lifecycle.rejected` for `tool.*` tasks), and any tool call that
-  never ran because its environment was broken, is surfaced in `warnings` (§13).
+  never ran because its environment was broken, is surfaced in `warnings` (§13),
+  with the tool's name and `muse`'s reason. A refused call's command can't be
+  shown: the `--json` stream doesn't include it (checked with `muse` `1.4.28`).
 
 **Context.** Untrusted workspaces skip project `AGENTS.md` and `.mcp.json`; once
 trusted interactively via `muse`, project rules, skills, hooks, and `.mcp.json`
@@ -1427,7 +1429,11 @@ its `--json` JSONL event stream:
   `stopped by SIGTERM`), then any terminal-level error;
 - refused tool calls (`task.lifecycle.rejected` for `tool.*` tasks, matched to
   `task.lifecycle.proposed`'s `task_kind`) become one warning with the count and
-  deduplicated tool names;
+  the distinct tool names, grouped by the first line of `muse`'s `reason`, which
+  follows them in parentheses, shortened to 200 characters. Reasons are compared
+  before they are shortened. Tools refused with no usable reason are grouped
+  too, and listed without one. Up to five groups are listed, with a count of the
+  rest;
 - tool calls that never ran because their environment was broken
   (`task.lifecycle.failed` for `tool.*` tasks whose `reason` says
   `The execution environment is broken`, matched the same way) become another,

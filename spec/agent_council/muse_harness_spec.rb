@@ -44,12 +44,12 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
     event.merge('payload' => event['payload'].merge('run_stream' => { 'id' => run_id, 'kind' => 'run' }))
   end
 
-  def refused(task_id, tool)
+  def refused(task_id, tool, reason: 'needs approval')
     [
       { 'payload_type' => 'task.lifecycle.proposed',
         'payload'      => { 'event' => { 'task_id' => task_id, 'task_kind' => "tool.#{tool}" } } },
       { 'payload_type' => 'task.lifecycle.rejected',
-        'payload'      => { 'event' => { 'task_id' => task_id, 'reason' => 'needs approval' } } },
+        'payload'      => { 'event' => { 'task_id' => task_id, 'reason' => reason } } },
     ]
   end
 
@@ -422,7 +422,7 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
           proposed('t5', 'tool.bash'), failed('t5', 'environment failure: terminal process running')
         ]
         expect(described_class.warnings(jsonl(*events))).to eq([
-          'Muse refused 1 tool call: bash',
+          'Muse refused 1 tool call: bash (needs approval)',
           'Muse could not run 2 tool calls: bash (environment failure: sandbox broke)',
         ])
       end
@@ -452,16 +452,57 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
       end
     end
 
-    it 'reports refused tool calls from task.lifecycle.rejected events' do
+    it "reports refused tool calls from task.lifecycle.rejected events, with Muse's reason" do
       expect(described_class.warnings(fixture(:denied)))
-        .to eq(['Muse refused 1 tool call: bash'])
+        .to eq(['Muse refused 1 tool call: bash (this action needs approval, but no one is available to ' \
+                'answer it in this headless run. To run it, allow it with a permission rule or profile, ' \
+                'or use an interactive session.)'])
+    end
+
+    it 'names only the tool when a refusal has no usable reason' do
+      [nil, '', " \n", ['bad']].each do |reason|
+        expect(described_class.warnings(jsonl(*refused('t1', 'bash', reason: reason))))
+          .to eq(['Muse refused 1 tool call: bash'])
+      end
+    end
+
+    it "shows only the first line of a refusal's reason, shortened if long" do
+      stream = jsonl(*refused('t1', 'bash', reason: "\n#{'x' * 300}\nMore detail."))
+      expect(described_class.warnings(stream)).to eq(["Muse refused 1 tool call: bash (#{'x' * 200}...)"])
+    end
+
+    it "lists a tool's refusals once per distinct reason" do
+      events = refused('t1', 'bash') + refused('t2', 'bash') + refused('t3', 'bash', reason: 'denied by rule')
+      expect(described_class.warnings(jsonl(*events)))
+        .to eq(['Muse refused 3 tool calls: bash (needs approval); bash (denied by rule)'])
+    end
+
+    it 'lists tools together when only later lines of their reasons differ' do
+      events = refused('t1', 'bash', reason: "needs approval\nadvice A") +
+        refused('t2', 'read_file', reason: "needs approval\nadvice B")
+      expect(described_class.warnings(jsonl(*events)))
+        .to eq(['Muse refused 2 tool calls: bash, read_file (needs approval)'])
+    end
+
+    it 'tells apart reasons that differ only past the shortened part' do
+      events = %w[a b].flat_map { |suffix| refused(suffix, 'bash', reason: "#{'x' * 250}#{suffix}") }
+      entry = "bash (#{'x' * 200}...)"
+      expect(described_class.warnings(jsonl(*events)))
+        .to eq(["Muse refused 2 tool calls: #{entry}; #{entry}"])
+    end
+
+    it 'lists tools refused with no reason apart from those refused with one' do
+      events = refused('t1', 'bash', reason: nil) + refused('t2', 'bash') +
+        refused('t3', 'read_file', reason: '')
+      expect(described_class.warnings(jsonl(*events)))
+        .to eq(['Muse refused 3 tool calls: bash, read_file; bash (needs approval)'])
     end
 
     it "includes child runs' refused tool calls" do
       parent = refused('t1', 'bash').map { |event| in_run('run-parent', event) }
       child = refused('t2', 'read_file').map { |event| in_run('run-child', event) }
       expect(described_class.warnings(jsonl(*parent, *child)))
-        .to eq(['Muse refused 2 tool calls: bash; read_file'])
+        .to eq(['Muse refused 2 tool calls: bash, read_file (needs approval)'])
     end
 
     it 'matches a refusal to the proposal in the same run when runs reuse a task_id' do
@@ -470,18 +511,19 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
       parent_proposal, parent_rejection = parent
       events = [parent_proposal, *child, parent_rejection]
       expect(described_class.warnings(jsonl(*events)))
-        .to eq(['Muse refused 2 tool calls: read_file; bash'])
+        .to eq(['Muse refused 2 tool calls: read_file, bash (needs approval)'])
     end
 
     it "treats a record naming no run as the top-level run's when matching a refusal" do
       proposal, rejection = refused('t1', 'bash')
       mixed_pairs = [[in_run('run-parent', proposal), rejection], [proposal, in_run('run-parent', rejection)]]
       mixed_pairs.each do |pair|
-        expect(described_class.warnings(jsonl(*pair))).to eq(['Muse refused 1 tool call: bash'])
+        expect(described_class.warnings(jsonl(*pair)))
+          .to eq(['Muse refused 1 tool call: bash (needs approval)'])
       end
     end
 
-    it 'deduplicates tool names, truncates past MAX_LISTED_CALLS, and ignores non-tool or unproposed tasks' do
+    it 'lists a shared reason once, after its distinct tools, and ignores non-tool or unproposed tasks' do
       events = [
         { 'payload_type' => 'task.lifecycle.proposed',
           'payload'      => { 'event' => { 'task_id' => 'm1', 'task_kind' => 'model.meta.response' } } },
@@ -498,7 +540,16 @@ RSpec.describe AgentCouncil::Harnesses::MuseHarness do
                     'payload'      => { 'event' => { 'task_id' => id, 'reason' => 'needs approval' } } }
       end
       expect(described_class.warnings(jsonl(*events))).to eq([
-        'Muse refused 7 tool calls: bash; read_file; web_fetch; web_search; monitor; and 1 more',
+        'Muse refused 7 tool calls: bash, read_file, web_fetch, web_search, monitor, work_stop ' \
+        '(needs approval)',
+      ])
+    end
+
+    it 'lists at most MAX_LISTED_CALLS reasons' do
+      events = (1..6).flat_map { |i| refused("t#{i}", 'bash', reason: "reason #{i}") }
+      expect(described_class.warnings(jsonl(*events))).to eq([
+        'Muse refused 6 tool calls: bash (reason 1); bash (reason 2); bash (reason 3); ' \
+        'bash (reason 4); bash (reason 5); and 1 more',
       ])
     end
   end
