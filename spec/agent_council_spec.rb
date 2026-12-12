@@ -628,6 +628,20 @@ RSpec.describe AgentCouncil do
         .and output("#{described_class::PROJECT_URL}\n").to_stdout
     end
 
+    # The usage error examples below expect the usage without the logo.
+    it 'prints the logo and the usage, in one box, and exits 0 for --help' do
+      rule = described_class::HELP_RULE
+      usage = described_class.option_parser.to_s.delete_prefix("#{rule}\n")
+      expect { described_class.main(['--help']) }
+        .to exit_with(0)
+        .and output("#{rule}\n#{described_class::LOGO}#{'-' * rule.size}\n#{usage}").to_stdout
+    end
+
+    it 'has a logo that fits within the help rules' do
+      widths = described_class::LOGO.lines.map { |line| line.chomp.size }
+      expect(widths.max).to be_between(1, described_class::HELP_RULE.size)
+    end
+
     it 'prints the error and usage and exits 1 for an unknown option' do
       expect { described_class.main(['--no-such-option']) }
         .to exit_with(1)

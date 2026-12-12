@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-_No entries yet._
+- **`--help` opens with an ASCII art logo.** It shows the name and a
+  diagram of how agent-council works: the analysts' reports go to the
+  consolidator, which reports to you. Usage errors print the help text
+  without it.
 
 ## 0.10.0 (2026-12-12)
 

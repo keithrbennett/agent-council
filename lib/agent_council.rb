@@ -1060,12 +1060,28 @@ module AgentCouncil
     raise ArgumentError, "Invalid #{ENV_OPTS_VAR} value: #{e.message}"
   end
 
+  # The line above and below the help text's header.
+  HELP_RULE = ('=' * 79).freeze
+
+  # Shown above the header for --help, not on usage errors. Indented two
+  # columns, it is 77 wide, about centered within HELP_RULE.
+  LOGO = <<~'TEXT'.gsub(/^/, '  ').freeze
+       _   ___ ___ _  _ _____                  [o_o]---.
+      /_\ / __| __| \| |_   _|                 [o_o]---|
+     / _ \ (_ | _|| .` | | |                   [o_o]---|                     O
+    /_/ \_\___|___|_|\_| |_|                   [o_o]---+------>[o_o]------> /|\
+      ___ ___  _   _ _  _  ___ ___ _           [o_o]---|                    / \
+     / __/ _ \| | | | \| |/ __|_ _| |          [o_o]---|
+    | (_| (_) | |_| | .` | (__ | || |__        [o_o]---'
+     \___\___/ \___/|_|\_|\___|___|____|       analysts     consolidator    you
+  TEXT
+
   # options: receives the parsed option values (:consolidate, :output_dir).
   # env: where -h finds the current AGENT_COUNCIL_OPTS value.
   module_function def option_parser(options = {}, env = ENV)
     OptionParser.new do |opts|
       opts.banner = <<~BANNER
-        -------------------------------------------------------------------------------
+        #{HELP_RULE}
         Usage:                 agent-council [options] PROMPT_FILE [CONFIG_FILE]
                                agent-council --consolidate RUN_DIR
         Repository:            #{PROJECT_URL}
@@ -1073,7 +1089,7 @@ module AgentCouncil
         Cautions (Local):      #{File.join(PROJECT_ROOT, 'CAUTIONS.md')}
         Examples (Local):      #{EXAMPLES_DIR}
         Version:               #{VERSION}
-        -------------------------------------------------------------------------------
+        #{HELP_RULE}
 
         Arguments:
           PROMPT_FILE   Path to the prompt file to send to every configured model (required)
@@ -1100,7 +1116,9 @@ module AgentCouncil
       end
 
       opts.on('-h', '--help', 'Show this help and exit') do
-        puts opts
+        # The logo goes inside the header's top rule, with a lighter one
+        # between the two.
+        puts opts.to_s.sub(HELP_RULE) { "#{HELP_RULE}\n#{LOGO}#{'-' * HELP_RULE.size}" }
         exit 0
       end
 
