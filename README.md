@@ -1,4 +1,7 @@
-# agent-council
+<h1>
+  <img src="https://raw.githubusercontent.com/keithrbennett/agent-council/main/images/banner.svg"
+       alt="Agent Council: Many agents. One report.">
+</h1>
 
 Run one prompt through several AI coding agents at once, against your
 own project, and get two things back: a **consolidated report** that is

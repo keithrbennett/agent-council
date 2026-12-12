@@ -6,6 +6,10 @@
   diagram of how agent-council works: the analysts' reports go to the
   consolidator, which reports to you. Usage errors print the help text
   without it.
+- **The README opens with a banner.** It shows the new logo, in which
+  robot analysts report to a robot consolidator, which hands you one
+  report. The logo, a small icon, and a social preview image are in the
+  repository's `images/` directory, not in the gem.
 
 ## 0.10.0 (2026-12-12)
 

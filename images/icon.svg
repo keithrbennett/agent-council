@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">Agent Council</title>
+  <rect width="64" height="64" rx="14" fill="#1E1B4B"/>
+  <g fill="#F59E0B">
+    <circle cx="32" cy="10" r="4"/>
+    <rect x="30" y="10" width="4" height="10"/>
+    <path fill-rule="evenodd" d="M18 18h28a8 8 0 0 1 8 8v22a8 8 0 0 1 -8 8h-28a8 8 0 0 1 -8 -8v-22a8 8 0 0 1 8 -8ZM17 32a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM36 32a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM23 43h18v5h-18Z"/>
+  </g>
+</svg>

@@ -17,6 +17,7 @@ Layout/LineEndStringConcatenationIndentation:
 Naming/MethodParameterName:
   Exclude:
     - lib/agent_council.rb
+    - scripts/images/make_images.rb
 
 RSpec/DescribeMethod:
   Enabled: false

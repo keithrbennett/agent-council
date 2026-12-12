@@ -43,6 +43,27 @@ namespace :release do
   end
 end
 
+generated_svgs = %w[logo banner social-preview].map { |name| "images/#{name}.svg" }
+pngs = %w[icon social-preview].map { |name| "images/#{name}.png" }
+
+# One run writes all the SVGs, so the first that's out of date updates the rest.
+# Git doesn't keep files' times, so in a fresh clone everything may look out of
+# date, and a different browser version may then change the PNGs slightly.
+generated_svgs.each do |svg|
+  file svg => %w[scripts/images/make_images.rb scripts/images/lettering.yml] do
+    ruby 'scripts/images/make_images.rb'
+  end
+end
+
+pngs.each do |png|
+  file png => [png.ext('svg'), 'scripts/images/export_pngs.rb'] do
+    ruby 'scripts/images/export_pngs.rb', File.basename(png, '.png')
+  end
+end
+
+desc 'Update any out-of-date images in images/ (the PNGs need Chrome or Chromium); -B updates them all'
+task images: generated_svgs + pngs
+
 RSpec::Core::RakeTask.new(:spec)
 
 task default: :spec
