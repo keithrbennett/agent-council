@@ -2004,6 +2004,11 @@ sysctl kernel.apparmor_restrict_unprivileged_userns   # 1 = restricted
 If the setting is `0` or doesn't exist (as on distributions without
 AppArmor), this section doesn't apply.
 
+The failure is reported to Meta as
+[muse-code-sdk issue 163](https://github.com/meta-models/muse-code-sdk/issues/163);
+check there whether a later `muse` fixes it, making the profile below
+unnecessary.
+
 **The fix is an AppArmor profile for `muse`**, of the kind Ubuntu ships
 for browsers. It lets `muse`'s binaries keep their root powers in the
 user namespaces they create, as every program can on most other
