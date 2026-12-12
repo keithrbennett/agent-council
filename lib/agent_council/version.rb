@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module AgentCouncil
-  VERSION = '0.11.0'
+  VERSION = '0.12.0.pre'
 end
