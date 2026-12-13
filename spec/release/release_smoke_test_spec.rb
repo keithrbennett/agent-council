@@ -14,7 +14,7 @@ RSpec.describe AgentCouncil::Release::ReleaseSmokeTest do
 
   after { FileUtils.remove_entry(tmp_dir) }
 
-  it 'installs a built gem into an isolated GEM_HOME and passes every smoke check' do
+  it 'installs a built gem into an isolated GEM_HOME and passes every smoke check', :packaging do
     _out, err, status = Bundler.with_unbundled_env do
       Open3.capture3('gem', 'build', 'agent-council.gemspec', '--output', gem_file, chdir: project_root)
     end
@@ -49,18 +49,30 @@ RSpec.describe AgentCouncil::Release::ReleaseSmokeTest do
       .and raise_error(SystemExit)
   end
 
-  it 'aggregates failing smoke checks and aborts' do
-    _out, err, status = Bundler.with_unbundled_env do
-      Open3.capture3('gem', 'build', 'agent-council.gemspec', '--output', gem_file, chdir: project_root)
-    end
-    expect(status).to be_success, err
-
+  it 'runs every smoke check, then aborts if any failed' do
+    File.write(gem_file, 'stands in for a gem; only its SHA256 is read')
     smoke = described_class.new(gem_file)
-    allow(smoke).to receive_messages(check_version: 'wrong version', check_project_url: 'wrong url')
+    allow(smoke).to receive_messages(
+      gem_spec:             Gem::Specification.new('agent-council', '1.0.0'),
+      stage_dependencies:   nil,
+      install:              nil,
+      check_version:        'wrong version',
+      check_help:           nil,
+      check_gem_dir:        nil,
+      check_project_url:    'wrong url',
+      check_ps_help:        nil,
+      check_pi_models_help: nil
+    )
 
     expect { smoke.call }
-      .to output(include('✗ agent-council --version prints the version: wrong version',
-        '✗ agent-council --project-url prints repo URL: wrong url')).to_stdout
+      .to output(end_with(<<~TEXT)).to_stdout
+        ✗ agent-council --version prints the version: wrong version
+        ✓ agent-council --help prints usage and paths
+        ✓ agent-council --gem-dir has packaged assets
+        ✗ agent-council --project-url prints repo URL: wrong url
+        ✓ agent-council-ps --help prints usage
+        ✓ pi-models --help prints usage
+      TEXT
       .and output(/ERROR: 2 smoke test check\(s\) failed/).to_stderr
       .and raise_error(SystemExit)
   end

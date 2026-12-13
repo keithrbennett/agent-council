@@ -123,6 +123,15 @@ bundle exec rspec
 bundle exec rubocop
 ```
 
+This skips the specs that build the gem and install it into a temporary
+directory, which CI always runs. If your change affects packaging (the gemspec,
+the executables in `exe/`, or which files the gem includes) or the release smoke
+test (`scripts/release/release_smoke_test.rb`), run them too:
+
+```bash
+PACKAGING=1 bundle exec rspec
+```
+
 The tests make no model calls. For changes affecting how a harness is invoked or
 how its output is handled, also run agent-council for real, for example with the
 smoke-test prompt:

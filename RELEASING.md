@@ -79,9 +79,11 @@ The task:
 
 Then check code quality and documentation:
 
-- [ ] **Tests**: `bundle exec rspec` passes
+- [ ] **Tests**: `PACKAGING=1 bundle exec rspec` passes (`PACKAGING=1` includes
+  the specs that build and install the gem)
 - [ ] **Lint**: `bundle exec rubocop` reports no offenses (the pre-commit hook
-  enabled by `bin/setup-hooks` runs this and the tests)
+  enabled by `bin/setup-hooks` runs this and the tests, but not the specs that
+  need `PACKAGING=1`)
 - [ ] **Docs**: Review the diff and check that `RELEASE_NOTES.md`, `README.md`,
   and other docs are accurate and up to date
 

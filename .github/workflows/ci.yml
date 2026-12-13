@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  # Also run the specs that build and install the gem, which a plain `rspec`
+  # skips.
+  PACKAGING: '1'
+
 jobs:
   rspec:
     runs-on: ubuntu-latest

@@ -40,6 +40,11 @@ $LOAD_PATH.unshift(File.expand_path('../lib', __dir__))
 require 'agent_council'
 
 RSpec.configure do |config|
+  # Examples tagged :packaging build the gem and install it. They check the
+  # packaging rather than the code, so they run only with PACKAGING=1, which
+  # CI sets.
+  config.filter_run_excluding :packaging unless ENV['PACKAGING'] == '1'
+
   config.around do |example|
     original = ENV[AgentCouncil::ENV_OPTS_VAR]
     ENV.delete(AgentCouncil::ENV_OPTS_VAR)

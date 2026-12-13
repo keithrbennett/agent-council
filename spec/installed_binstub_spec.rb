@@ -4,13 +4,14 @@
 # RubyGems-generated binstub. RubyGems `load`s the exe from a wrapper script, so
 # this catches entry-point bugs (e.g. a `__FILE__ == $PROGRAM_NAME` guard that
 # silently turns the installed command into a no-op) that running
-# exe/agent-council from the checkout cannot.
+# exe/agent-council from the checkout cannot. Runs only with PACKAGING=1 (see
+# spec_helper.rb).
 require 'spec_helper'
 require 'fileutils'
 require 'open3'
 require 'tmpdir'
 
-RSpec.describe 'installed agent-council binstub' do
+RSpec.describe 'installed agent-council binstub', :packaging do
   let(:project_root) { File.expand_path('..', __dir__) }
   # realpath: on macOS the temp dir is under /var, a symlink to /private/var,
   # and RubyGems reports the resolved path.
