@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Reports record the project root directory.** Analyst and consolidated
+  reports now include `project_root` (the working directory being analyzed,
+  with `~` for the home directory) in their YAML front matter and metadata
+  tables, and split `*_findings.md` consolidated reports include a
+  `- Project Root:` line at the top. `--consolidate` carries `project_root`
+  forward from the run's analyst reports, omitting it for older runs that
+  lack the field.
 - **Running `agent-council` with no prompt file prints the logo too.** The
   help text it prints is now the same as `--help`'s. Other usage errors
   still print the help text without the logo.

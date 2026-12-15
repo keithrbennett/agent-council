@@ -397,9 +397,11 @@ RSpec.describe 'agent-council end to end' do
     text = File.read(reports('reviews/*.md').first, encoding: 'UTF-8')
     fields, = AgentCouncil.parse_front_matter(text)
     expect(fields).to include('prompt_file' => 'prompt.md', 'config_file' => 'config.yml')
+    expect(fields['project_root']).to eq(AgentCouncil.display_source_path(File.realpath(work_dir)))
     expect(fields['config_source']).to end_with('config.yml')
     expect(fields['run_stamp']).to match(/\A\d{4}-\d\d-\d\d-\d\d-\d\d-\d\d\z/)
     expect(fields.keys).not_to include('duration', 'usage') # in run.json
+    expect(text).to include("| project_root | #{fields['project_root']} |")
     expect(text).to match(/^\| duration \| \d\d:\d\d:\d\d \|$/)
     expect(text).to include('| usage | 1.2k in (200 cached) / 200 out, $0.02 |')
   end
@@ -461,8 +463,10 @@ RSpec.describe 'agent-council end to end' do
       .to eq(%w[findings meta])
     findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
     meta = File.read(reports('*_meta.md').first, encoding: 'UTF-8')
+    expected_root = AgentCouncil.display_source_path(File.realpath(work_dir))
     expect(findings).to start_with("# Consolidated Findings\n\n- Run: ")
     expect(findings).to match(/^- Run: \d{4}-\d\d-\d\d-\d\d-\d\d-\d\d_prompt$/)
+    expect(findings).to include("\n- Project Root: #{expected_root}\n")
     expect(findings).to match(/^- Prompt: .*prompt\.md$/)
     expect(findings).to match(/^- Consolidated by: pi \/ split \/ c, \d{4}-\d\d-\d\dT/)
     expect(findings).to include("\nAgents consulted")
@@ -470,8 +474,10 @@ RSpec.describe 'agent-council end to end' do
     expect(findings).not_to match(/^---$|Consolidated Report|\| Field|=== META|Agent Consultants/)
     fields, = AgentCouncil.parse_front_matter(meta)
     expect(fields['role']).to eq('consolidator')
+    expect(fields['project_root']).to eq(expected_root)
     expect(meta).to start_with("---\n")
-    expect(meta).to include('# Consolidated Report', '### Sources', '## Agent Consultants')
+    expect(meta).to include('# Consolidated Report', "| project_root | #{expected_root} |",
+      '### Sources', '## Agent Consultants')
     expect(meta).not_to include('=== META', '## Findings')
     run = JSON.parse(File.read(Dir.glob(File.join(work_dir, 'agent-council-reports/*/*/run.json')).first))
     expect(run['consolidations'].first['report']).to end_with('_consolidated_pi_split_c_findings.md')
@@ -1084,6 +1090,8 @@ RSpec.describe 'agent-council end to end' do
       fields, = AgentCouncil.parse_front_matter(text)
       analyst, = AgentCouncil.parse_front_matter(File.read(reports('reviews/*.md').first, encoding: 'UTF-8'))
       expect(fields['timestamp']).to eq(analyst['timestamp']) # the run's
+      expect(fields['project_root']).to eq(analyst['project_root'])
+      expect(text).to include("| project_root | #{analyst['project_root']} |")
       expect(fields['consolidated_at']).to be >= fields['timestamp']
       expect(text).to match(/^#{source_row('#1 pi / done / m1')}$/)
       expect(leftover_scratch_dirs).to be_empty
@@ -1099,6 +1107,60 @@ RSpec.describe 'agent-council end to end' do
       expect(status.exitstatus).not_to eq(0)
       expect(err).to match(/Consolidated report already exists: .*_findings\.md/)
       expect(reports('*consolidated*.md').size).to eq(2)
+    end
+
+    it 'omits project_root cleanly when consolidating an older run without it' do
+      run_dir = finished_run('split')
+      reports('reviews/*.md').each do |path|
+        fields, body = AgentCouncil.parse_front_matter(File.read(path, encoding: 'UTF-8'))
+        fields.delete('project_root')
+        File.write(path, AgentCouncil.with_front_matter(fields, body))
+      end
+
+      expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+      findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+      meta = File.read(reports('*_meta.md').first, encoding: 'UTF-8')
+      fields, = AgentCouncil.parse_front_matter(meta)
+      expect(fields).not_to have_key('project_root')
+      expect(meta).not_to include('| project_root |')
+      expect(findings).not_to include('- Project Root:')
+    end
+
+    it 'ignores blank and non-string project_root values in analyst front matter' do
+      run_dir = finished_run('split')
+      bad_values = ['   ', %w[not a string]]
+      reports('reviews/*.md').each_with_index do |path, i|
+        fields, body = AgentCouncil.parse_front_matter(File.read(path, encoding: 'UTF-8'))
+        fields['project_root'] = bad_values[i % bad_values.size]
+        File.write(path, AgentCouncil.with_front_matter(fields, body))
+      end
+
+      expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+      findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+      meta = File.read(reports('*_meta.md').first, encoding: 'UTF-8')
+      fields, = AgentCouncil.parse_front_matter(meta)
+      expect(fields).not_to have_key('project_root')
+      expect(meta).not_to include('| project_root |')
+      expect(findings).not_to include('- Project Root:')
+    end
+
+    it 'takes a normalized project_root from the first report that has a valid one' do
+      run_dir = finished_run('split')
+      first_report, second_report = reports('reviews/*.md')
+      fields1, body1 = AgentCouncil.parse_front_matter(File.read(first_report, encoding: 'UTF-8'))
+      fields1.delete('project_root')
+      File.write(first_report, AgentCouncil.with_front_matter(fields1, body1))
+      fields2, body2 = AgentCouncil.parse_front_matter(File.read(second_report, encoding: 'UTF-8'))
+      fields2['project_root'] = "  ~/code/\nmy-app  "
+      File.write(second_report, AgentCouncil.with_front_matter(fields2, body2))
+
+      expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+      findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+      meta = File.read(reports('*_meta.md').first, encoding: 'UTF-8')
+      fields, = AgentCouncil.parse_front_matter(meta)
+      expect(fields['project_root']).to eq('~/code/ my-app')
+      expect(meta).to include('| project_root | ~/code/ my-app |')
+      expect(findings).to include("\n- Project Root: ~/code/ my-app\n")
     end
 
     it 'adds the consolidation to run.json, or warns when there is none' do

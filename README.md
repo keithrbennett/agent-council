@@ -1323,9 +1323,11 @@ agent-council-reports/
   model), identifying the report (what was measured about the agent that wrote
   it is in `run.json`, below):
   - in every report: `role` (`analyst` or `consolidator`), `timestamp` (unquoted
-    ISO 8601), `query` (the query slug), `harness`, `provider`, `model`,
-    `prompt_file` and `config_file` (the names of the run dir's input copies),
-    `config_source` (where the config was found, with `~` for the home
+    ISO 8601), `query` (the query slug), `project_root` (the working directory
+    being analyzed, with `~` for the home directory; omitted by `--consolidate`
+    on older runs without it; informational only), `harness`, `provider`,
+    `model`, `prompt_file` and `config_file` (the names of the run dir's input
+    copies), `config_source` (where the config was found, with `~` for the home
     directory; informational only) and `run_stamp` (the report filenames'
     date-time prefix, with the run dir's suffix, if any);
   - in analyst reports: `agent_index` (the agent number, as an integer);
@@ -1392,12 +1394,13 @@ agent-council-reports/
   sections, and the report is split there: the text after the marker stays with
   this header and front matter in the `*_meta.md` file, and the text before it
   goes to the `*_findings.md` file under a `# Consolidated Findings` title, a
-  few lines identifying the run (its stamp and query, the prompt file, the
-  consolidator and time, and any warnings about the consolidator), and a legend
-  of the agents (number, harness, provider, model). If the marker is missing,
-  repeated, inside a code fence, or not followed by the `Agent Consultants`
-  heading, or the report no longer starts with the header written to it, the
-  report is left unsplit, under the unsuffixed name, and a warning says why.
+  few lines identifying the run (its stamp and query, the project root, the
+  prompt file, the consolidator and time, and any warnings about the
+  consolidator), and a legend of the agents (number, harness, provider, model).
+  If the marker is missing, repeated, inside a code fence, or not followed by
+  the `Agent Consultants` heading, or the report no longer starts with the
+  header written to it, the report is left unsplit, under the unsuffixed name,
+  and a warning says why.
 - The copied prompt, config, and report-format addendum keep an analyst's inputs
   recoverable after the fact. The harness and agent-council versions, the
   scaffolding text (appended to the harness's system prompt, or prepended to the

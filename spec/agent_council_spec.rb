@@ -125,6 +125,14 @@ RSpec.describe AgentCouncil do
       expect(described_class.display_source_path('/home/someone/.agent-council.yml'))
         .to eq('/home/someone/.agent-council.yml')
     end
+
+    it 'scrubs invalid UTF-8 bytes so the result is safe for YAML' do
+      bad = String.new("/srv/bad\xFFdir", encoding: Encoding::UTF_8)
+      result = described_class.display_source_path(bad)
+      expect(result).to eq("/srv/bad\uFFFDdir")
+      expect(result).to be_valid_encoding
+      expect { described_class.with_front_matter({ 'project_root' => result }, 'body') }.not_to raise_error
+    end
   end
 
   describe '.resolve_config_path' do
@@ -1778,6 +1786,28 @@ RSpec.describe AgentCouncil do
     end
   end
 
+  describe '.normalized_project_root' do
+    it 'normalizes whitespace, newlines, and control characters into a single UTF-8 line' do
+      expect(described_class.normalized_project_root("  ~/code/\nmy-project\e[31m  "))
+        .to eq('~/code/ my-project [31m')
+    end
+
+    it 'converts binary strings to valid UTF-8 so YAML does not emit !binary' do
+      binary = "~/code/bad\xFFdir".b
+      result = described_class.normalized_project_root(binary)
+      expect(result).to eq("~/code/bad\uFFFDdir")
+      expect(result.encoding).to eq(Encoding::UTF_8)
+      expect(described_class.with_front_matter({ 'project_root' => result }, 'body'))
+        .not_to include('!binary')
+    end
+
+    it 'returns nil for absent, blank, or non-string values' do
+      [nil, '', "  \n\t ", 123, %w[a b], { 'a' => 1 }].each do |bad|
+        expect(described_class.normalized_project_root(bad)).to be_nil
+      end
+    end
+  end
+
   describe '.byline_table' do
     let(:gpt) { { 'provider' => 'openai', 'model' => 'gpt-x' } }
 
@@ -1841,6 +1871,19 @@ RSpec.describe AgentCouncil do
       meta = { 'role' => 'consolidator', 'query' => 'review', 'timestamp' => '2026-09-03T19:23:57' }
       table = described_class.byline_table(meta, gpt)
       expect(table).not_to include('| agent |')
+    end
+
+    it 'adds a project_root row when project_root is present' do
+      meta = { 'role' => 'consolidator', 'project_root' => '~/code/my-project' }
+      table = described_class.byline_table(meta, gpt)
+      expect(table).to include('| project_root | ~/code/my-project |')
+    end
+
+    it 'omits project_root when blank or not a string' do
+      ['', '   ', 123, %w[a b]].each do |bad|
+        table = described_class.byline_table({ 'role' => 'consolidator', 'project_root' => bad }, gpt)
+        expect(table).not_to include('| project_root |')
+      end
     end
   end
 
@@ -1958,6 +2001,41 @@ RSpec.describe AgentCouncil do
         HEADER
         expect(File.read(File.join(dir, 'prefix_consolidated_pi_zai_glm-5.3.md'))).to eq('consolidated body')
         expect(Dir.exist?(File.join(dir, 'consolidated'))).to be(false)
+      end
+    end
+
+    it 'includes project_root in the split findings file and meta header when present' do
+      Dir.mktmpdir do |dir|
+        reviews = File.join(dir, 'reviews')
+        FileUtils.mkdir_p(reviews)
+        File.write(File.join(reviews, 'analyst.md'),
+          described_class.with_front_matter(
+            { 'harness' => 'claude', 'provider' => 'openai', 'model' => 'gpt-x' }, 'findings'
+          ))
+
+        allow(Time).to receive(:now).and_return(Time.new(2026, 9, 3, 19, 40, 5, '+07:00'))
+        allow(described_class).to receive(:run_agent) do |_agent, _prompt, run_dir, _prefix,
+          filename:, meta:, header: nil, pool: nil|
+          head = header.call('duration' => '00:00:05')
+          body = "#{head}\n## Findings\n\n1. Item\n\n=== META ===\n\n## Agent Consultants\n\nNone.\n"
+          File.write(File.join(run_dir, filename), described_class.with_front_matter(meta, body))
+          ['pi / zai / glm-5.3', true, filename, nil, []]
+        end
+
+        _label, ok, findings_name, _usage, meta_name, = described_class.run_consolidation(
+          zai, 'prompt', dir, 'prefix',
+          meta:        { 'query' => 'q', 'project_root' => '~/code/my-project',
+                         'timestamp' => '2026-09-03T19:23:57' },
+          prompt_path: 'prompts/q.md'
+        )
+        expect(ok).to be(true)
+        findings = File.read(File.join(dir, findings_name), encoding: 'UTF-8')
+        meta = File.read(File.join(dir, meta_name), encoding: 'UTF-8')
+        expect(findings).to include("- Run: prefix\n- Project Root: ~/code/my-project\n- Prompt: q.md\n")
+        expect(meta).to include(
+          "project_root: \"~/code/my-project\"\n",
+          '| project_root | ~/code/my-project |'
+        )
       end
     end
   end

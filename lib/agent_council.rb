@@ -90,10 +90,11 @@ module AgentCouncil
 
   # An absolute path with the home directory abbreviated to ~, for recording
   # where an input came from without putting the username in shared reports.
+  # Invalid UTF-8 bytes are scrubbed so the result is always safe for YAML.
   module_function def display_source_path(path)
-    path = File.expand_path(path)
+    path = String.new(File.expand_path(path), encoding: ENCODING).scrub
     home = begin
-      File.expand_path(Dir.home)
+      String.new(File.expand_path(Dir.home), encoding: ENCODING).scrub
     rescue ArgumentError
       nil
     end
@@ -582,6 +583,15 @@ module AgentCouncil
     [filename, nil]
   end
 
+  # A valid, single-line UTF-8 project_root string, or nil when absent,
+  # blank, or not a string (e.g. from a hand-edited or older report).
+  module_function def normalized_project_root(value)
+    return nil unless value.is_a?(String)
+
+    line = plain_line(String.new(value, encoding: ENCODING).scrub)
+    line.empty? ? nil : line
+  end
+
   # Markdown table of the report's main front-matter fields and the agent's
   # duration and usage, leading the body (under the title, in consolidated
   # reports, followed by sources_table). agent: the agent's config entry.
@@ -590,6 +600,7 @@ module AgentCouncil
       'role'            => meta['role'],
       'agent'           => (meta['agent_index'] ? "##{meta['agent_index']}" : nil),
       'query'           => meta['query'],
+      'project_root'    => normalized_project_root(meta['project_root']),
       'harness'         => Harnesses.name_of(agent),
       'provider'        => agent['provider'],
       'model'           => agent['model'],
@@ -677,7 +688,10 @@ module AgentCouncil
     warnings = Array(warnings)
     if ok
       labels = reports.map(&:first)
-      info = ["Run: #{file_prefix}", prompt_path && "Prompt: #{File.basename(prompt_path)}",
+      project_root = normalized_project_root(meta['project_root'])
+      info = ["Run: #{file_prefix}",
+        project_root && "Project Root: #{project_root}",
+        prompt_path && "Prompt: #{File.basename(prompt_path)}",
         "Consolidated by: #{agent_descriptor(consolidator)}, #{meta['consolidated_at']}",
         ("Consolidator warnings: #{plain_line(warnings.join('; '))}" unless warnings.empty?)].compact
       detail, meta_name = split_consolidated_report(run_dir, detail, file_prefix, consolidator, head, labels,
@@ -1296,6 +1310,7 @@ module AgentCouncil
     # run_stamp gives the report filenames' prefix, so --consolidate needn't
     # rely on the run dir's path.
     report_meta = { 'role' => 'analyst', 'timestamp' => iso_stamp, 'query' => slug,
+      'project_root' => display_source_path(Dir.pwd),
       'prompt_file' => File.basename(prompt_path), 'config_file' => File.basename(config_path),
       'config_source' => display_source_path(config_path), 'run_stamp' => run_stamp }
     run_dir = File.join(day_dir, run_name)
@@ -1437,10 +1452,22 @@ module AgentCouncil
 
     abort_unless_harnesses_installed([consolidator])
 
-    # In the same key order as a normal run's front matter.
-    meta = fields.slice('role', 'timestamp', 'query', 'prompt_file', 'config_file', 'config_source',
-      'run_stamp')
-    meta['timestamp'] = iso_timestamp(meta['timestamp']) if meta['timestamp'].is_a?(Time)
+    # In the same key order as a normal run's front matter. project_root falls
+    # back to the first report carrying a valid one, so a stray/older report
+    # doesn't drop it.
+    project_root = reports.lazy
+      .filter_map { |report| normalized_project_root(report[2]['project_root']) }.first
+    timestamp = fields['timestamp'].is_a?(Time) ? iso_timestamp(fields['timestamp']) : fields['timestamp']
+    meta = {
+      'role'          => fields['role'],
+      'timestamp'     => timestamp,
+      'query'         => fields['query'],
+      'project_root'  => project_root,
+      'prompt_file'   => fields['prompt_file'],
+      'config_file'   => fields['config_file'],
+      'config_source' => fields['config_source'],
+      'run_stamp'     => fields['run_stamp'],
+    }.compact
 
     puts_paths(relative_path(config_path), prompt_path, run_dir)
     puts "\nConfigured Consolidator Agent:\n  #{agent_descriptor(consolidator)}"
