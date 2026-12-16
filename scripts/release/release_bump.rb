@@ -29,7 +29,7 @@ module AgentCouncil
         current_version = ReleaseMetadata.version_from(version_source)
         Release.abort_with("Could not find exactly one VERSION assignment in #{version_file}") unless
           current_version
-        unreleased_count = notes_source.scan(ReleaseMetadata::UNRELEASED_HEADING).size
+        unreleased_count = ReleaseMetadata.unreleased_headings(notes_source).size
         if unreleased_count.zero?
           Release.abort_with("No unreleased heading found in #{notes_file}")
         elsif unreleased_count > 1
@@ -73,10 +73,13 @@ module AgentCouncil
         placeholder = ReleaseMetadata::UNRELEASED_PLACEHOLDER
 
         cleaned = strip_placeholder_from_unreleased(notes_source)
-        cleaned.sub(ReleaseMetadata::UNRELEASED_HEADING) do |heading|
-          outer_match = Regexp.last_match
-          carriage_return = heading.end_with?("\r") ? "\r" : ''
-          newline = "#{carriage_return}\n"
+        match = ReleaseMetadata.unreleased_heading_matches(cleaned).first
+        return cleaned unless match
+
+        heading = cleaned[match.begin(0)...match.end(0)]
+        carriage_return = heading.end_with?("\r") ? "\r" : ''
+        newline = "#{carriage_return}\n"
+        replacement =
           if (versioned = heading.match(ReleaseMetadata::VERSIONED_UNRELEASED_HEADING))
             heading_version = versioned[:version]
             verify_heading_version!(heading_version, prerelease: prerelease)
@@ -86,13 +89,16 @@ module AgentCouncil
             else
               "## #{@version} (#{release_date})#{carriage_return}"
             end
-          else
-            annotation = outer_match[:annotation].to_s
+          elsif (generic = heading.match(ReleaseMetadata::UNRELEASED_HEADING))
+            annotation = generic[:annotation].to_s
             suffix = annotation.empty? ? '' : " #{annotation}"
             "## Unreleased#{newline}#{newline}#{placeholder}#{newline}#{newline}" \
               "## #{@version} (#{release_date})#{suffix}#{carriage_return}"
+          else
+            Release.abort_with("Unsupported unreleased heading in RELEASE_NOTES.md: #{heading.strip}")
           end
-        end
+
+        cleaned.dup.tap { |text| text[match.begin(0)...match.end(0)] = replacement }
       end
 
       # Remove any placeholder line (plus one adjacent blank line) from the
@@ -100,20 +106,24 @@ module AgentCouncil
       # preserving line endings and any surrounding blank lines elsewhere.
       private def strip_placeholder_from_unreleased(notes_source)
         lines = notes_source.lines
-        start_idx = lines.index { |line| line.match?(ReleaseMetadata::UNRELEASED_HEADING) }
+        masked_lines = ReleaseMetadata.mask_code_and_comments(notes_source).lines
+        start_idx = masked_lines.index { |line| line.match?(ReleaseMetadata::UNRELEASED_HEADING) }
         return notes_source unless start_idx
 
-        end_idx = ((start_idx + 1)...lines.length)
-          .find { |i| lines[i].match?(ReleaseMetadata::SECTION_HEADING) } || lines.length
-        section = remove_placeholder_lines(lines[(start_idx + 1)...end_idx])
+        end_idx = ((start_idx + 1)...masked_lines.length)
+          .find { |i| masked_lines[i].match?(ReleaseMetadata::SECTION_HEADING) } || masked_lines.length
+        section = remove_placeholder_lines(
+          lines[(start_idx + 1)...end_idx],
+          masked_lines[(start_idx + 1)...end_idx]
+        )
         (lines[0..start_idx] + section + lines[end_idx..]).join
       end
 
-      private def remove_placeholder_lines(section)
+      private def remove_placeholder_lines(section, masked_section)
         result = []
         idx = 0
         while idx < section.length
-          if section[idx].strip == ReleaseMetadata::UNRELEASED_PLACEHOLDER
+          if masked_section[idx].strip == ReleaseMetadata::UNRELEASED_PLACEHOLDER
             if idx + 1 < section.length && section[idx + 1].strip.empty?
               idx += 2
             else

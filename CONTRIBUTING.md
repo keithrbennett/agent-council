@@ -212,5 +212,5 @@ The RuboCop versions are pinned in the Gemfile and bumped deliberately.
 ### Releasing
 
 See [RELEASING.md](RELEASING.md) for the release checklist and helper commands
-(`rake release:bump`, `bin/pre-release-check` / `rake release:check`, and
-`rake release:smoke_test`).
+(`rake release:bump`, `bin/pre-release-check` / `rake release:check`,
+`rake release:smoke_test`, and `rake release:start_next`).

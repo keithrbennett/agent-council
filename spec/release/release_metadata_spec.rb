@@ -70,6 +70,91 @@ RSpec.describe AgentCouncil::Release::ReleaseMetadata do
     end
   end
 
+  describe '.release_heading_index' do
+    it 'returns the character index of the finalized heading, ignoring comments and fenced code' do
+      notes = "# Release Notes\n\n<!--\n## 0.4.0 (2026-12-01)\n-->\n\n" \
+              "```markdown\n## 0.4.0 (2026-12-01)\n```\n\n## 0.4.0 (2026-12-01)\n"
+      index = described_class.release_heading_index(notes, '0.4.0')
+      expect(notes[index..]).to eq("## 0.4.0 (2026-12-01)\n")
+    end
+
+    it 'returns nil when no finalized heading exists' do
+      expect(described_class.release_heading_index("# Release Notes\n\n## 0.4.0 (unreleased)\n", '0.4.0'))
+        .to be_nil
+    end
+  end
+
+  describe '.unreleased_headings' do
+    it 'returns original unreleased headings outside comments and fenced code' do
+      notes = "# Release Notes\n\n<!--\n## Unreleased\n-->\n\n" \
+              "~~~\n## Unreleased\n~~~\n\n## 0.4.0 (unreleased) <!-- note -->\n"
+      expect(described_class.unreleased_headings(notes)).to eq(['## 0.4.0 (unreleased) <!-- note -->'])
+    end
+  end
+
+  describe 'code and comment masking' do
+    it 'ignores headings in fenced code and comments for section and unreleased content checks' do
+      notes = <<~MD
+        # Release Notes
+
+        ```markdown
+        ## Unreleased
+
+        - Fake pending item.
+
+        ## 0.4.0 (2026-12-01)
+
+        - Fake release item.
+        ```
+
+        ## 0.4.0 (2026-12-01)
+
+        <!--
+        - Commented-out note.
+        -->
+
+        ## 0.3.0 (2026-11-20)
+
+        - Real older note.
+      MD
+
+      expect(described_class.unreleased_content?(notes)).to be(false)
+      expect(described_class.release_section_content?(notes, '0.4.0')).to be(false)
+      expect(described_class.released_versions(notes))
+        .to eq([Gem::Version.new('0.4.0'), Gem::Version.new('0.3.0')])
+    end
+
+    it 'does not truncate a release section at a ## line inside a fenced code block' do
+      notes = <<~MD
+        # Release Notes
+
+        ## 0.4.0 (2026-12-01)
+
+        ```markdown
+        ## Example Heading
+        ```
+
+        ## 0.3.0 (2026-11-20)
+      MD
+
+      expect(described_class.release_section_content?(notes, '0.4.0')).to be(true)
+    end
+
+    it 'handles unclosed fences, fences inside comments, indented comments, and mid-line comments' do
+      unclosed_fence = "# Notes\n\n```md\n## 0.4.0 (2026-12-01)\n"
+      expect(described_class.release_heading?(unclosed_fence, '0.4.0')).to be(false)
+
+      fence_in_comment = "# Notes\n\n<!--\n```\n-->\n\n## 0.4.0 (2026-12-01)\n"
+      expect(described_class.release_heading?(fence_in_comment, '0.4.0')).to be(true)
+
+      indented_comment = "# Notes\n\n    <!--\n## 0.4.0 (2026-12-01)\n\n-->\n"
+      expect(described_class.release_heading?(indented_comment, '0.4.0')).to be(false)
+
+      midline_unclosed = "# Notes\n\nProse with <!-- literal\n\n## 0.4.0 (2026-12-01)\n"
+      expect(described_class.release_heading?(midline_unclosed, '0.4.0')).to be(true)
+    end
+  end
+
   describe '.release_section_content?' do
     it 'returns true when the release section has non-blank lines' do
       notes = "# Release Notes\n\n## 0.4.0 (2026-12-01)\n\n- Added release helpers.\n"

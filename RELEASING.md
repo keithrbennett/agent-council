@@ -184,16 +184,24 @@ https://github.com/keithrbennett/agent-council/releases/new:
   indentation) and leaving code blocks and tables unchanged. Only rewrap the
   pasted text, not `RELEASE_NOTES.md` itself.
 
-### 6. Start the next cycle
+### 6. Start the next version
 
-When you begin work toward the next version (for example, `0.5.0`):
+Right after publishing a final (non-prerelease) version, bump `VERSION` to the
+next patch prerelease (for example, `0.11.0` → `0.11.1.pre`) and add an
+`(unreleased)` heading to `RELEASE_NOTES.md`, so local development builds are
+distinct from the released gem:
 
-- If `RELEASE_NOTES.md` does not already have an unreleased heading (a final
-  bump over `## <x.y.z> (unreleased)` removes it, whereas an `## Unreleased` or
-  prerelease bump keeps one), add `## 0.5.0 (unreleased)` or `## Unreleased`
-  (with `_No entries yet._` beneath it) at the top so the next
-  `rake release:bump[...]` has exactly one unreleased heading to finalize.
-- Optionally bump `lib/agent_council/version.rb` to `0.5.0.pre`.
+```bash
+bundle exec rake release:start_next
+git --no-pager diff
+git add -u
+git commit -m "Start development on 0.11.1.pre"
+git push origin main
+```
+
+If the next release turns out to be a minor (or major) version instead of a
+patch, simply change the `(unreleased)` heading in `RELEASE_NOTES.md` before
+running `release:bump`.
 
 ## Version Numbering
 

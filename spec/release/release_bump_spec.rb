@@ -200,6 +200,110 @@ RSpec.describe AgentCouncil::Release::ReleaseBump do
     expect(notes_file.read).to include("## 0.4.0 (2026-12-01)\n\n- Added agent-council-ps.")
   end
 
+  it 'ignores unreleased and dated headings inside fenced code blocks and HTML comments' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      <!--
+      ## Unreleased
+      -->
+
+      ```markdown
+      ## 0.4.0 (unreleased)
+      ```
+
+      ## 0.4.0 (unreleased)
+
+      _No entries yet._
+
+      - Documented example:
+
+        ```markdown
+        ## 0.4.0 (2026-12-01)
+        ```
+
+      ## 0.3.0 (2026-11-20)
+
+      - Earlier release.
+    MD
+
+    expect { described_class.new('0.4.0', date: release_date).call }.to output(/Updated/).to_stdout
+
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      <!--
+      ## Unreleased
+      -->
+
+      ```markdown
+      ## 0.4.0 (unreleased)
+      ```
+
+      ## 0.4.0 (2026-12-01)
+
+      - Documented example:
+
+        ```markdown
+        ## 0.4.0 (2026-12-01)
+        ```
+
+      ## 0.3.0 (2026-11-20)
+
+      - Earlier release.
+    MD
+  end
+
+  it 'does not strip _No entries yet._ from inside fenced code blocks or HTML comments' do
+    notes_file.write(<<~MD)
+      # Release Notes
+
+      ## 0.4.0 (unreleased)
+
+      _No entries yet._
+
+      - Documented placeholder:
+
+        ```markdown
+        _No entries yet._
+        ```
+
+      <!--
+      _No entries yet._
+      -->
+
+      ## 0.3.0 (2026-11-20)
+    MD
+
+    expect { described_class.new('0.4.0', date: release_date).call }.to output(/Updated/).to_stdout
+
+    expect(notes_file.read).to eq(<<~MD)
+      # Release Notes
+
+      ## 0.4.0 (2026-12-01)
+
+      - Documented placeholder:
+
+        ```markdown
+        _No entries yet._
+        ```
+
+      <!--
+      _No entries yet._
+      -->
+
+      ## 0.3.0 (2026-11-20)
+    MD
+  end
+
+  it 'aborts cleanly on a versioned unreleased heading with a trailing inline comment' do
+    notes_file.write("# Release Notes\n\n## 0.4.0 (unreleased) <!-- note -->\n\n- Change.\n")
+
+    expect { described_class.new('0.4.0', date: release_date).call }
+      .to output(/Unsupported unreleased heading/).to_stderr
+      .and raise_error(SystemExit)
+  end
+
   it 'aborts when the target version is older than current VERSION or latest released heading' do
     notes_file.write("# Release Notes\n\n## Unreleased\n\n- Change.\n\n## 0.3.0 (2026-11-20)\n")
 

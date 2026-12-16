@@ -20,6 +20,7 @@ end
 require_relative 'scripts/release/pre_release_check'
 require_relative 'scripts/release/release_bump'
 require_relative 'scripts/release/release_smoke_test'
+require_relative 'scripts/release/release_start_next'
 
 namespace :release do
   desc 'Set the gem version and finalize the unreleased heading in RELEASE_NOTES.md'
@@ -40,6 +41,11 @@ namespace :release do
   desc 'Install the built release gem into a temporary gem directory and run its executables'
   task :smoke_test, [:gem_file] do |_task, args|
     AgentCouncil::Release::ReleaseSmokeTest.new(args[:gem_file]).call
+  end
+
+  desc 'Bump VERSION to the next patch .pre and add an (unreleased) heading to RELEASE_NOTES.md'
+  task :start_next do
+    AgentCouncil::Release::ReleaseStartNext.new.call
   end
 end
 
