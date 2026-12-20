@@ -49,6 +49,17 @@ The most important findings overall and your confidence in each. If you can
 verify a claim against the repository, do so (read-only) and state the
 result.
 
+If the original prompt is a code or commit review, end this section with:
+
+- **Substantive findings by severity:** counts of substantive, verified or
+  plausible issues (e.g. `0 high, 1 medium, 2 low`), excluding false alarms
+  and minor nits.
+- **Re-review after fixing:** `None needed` (no substantive fixes),
+  `Unlikely needed` (only small, localized fixes easily verified by tests
+  and reading the diff), or `Recommended` (fixes require non-trivial logic
+  or state changes where regressions are plausible), with a one-sentence
+  reason.
+
 === META ===
 
 ## Agent Consultants
