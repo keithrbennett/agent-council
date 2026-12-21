@@ -45,6 +45,11 @@ RSpec.describe 'agent-council end to end' do
     "## Findings\n\n1. A finding.\n\n#{AgentCouncil::CONSOLIDATED_META_MARKER}\n\n" \
       "## Agent Consultants\n\n- #1\n"
   end
+  let(:split_next_answer) do
+    "#{split_answer}\n## Agent performance\n\nGood.\n\n" \
+      "#{AgentCouncil::CONSOLIDATED_NEXT_PROMPT_MARKER}\n\n" \
+      "Review the fix diff without editing files.\n"
+  end
   let(:non_ascii_answer) { 'Résumé ✓ “quoted”' }
   # The usage every fake report reports, and how its row shows it.
   let(:usage) { { input: 1000, output: 200, cacheRead: 200, cacheWrite: 0, cost: { total: 0.02 } } }
@@ -94,6 +99,7 @@ RSpec.describe 'agent-council end to end' do
       case " $* " in
         *" --provider done "*) echo '#{JSON.generate(report_event('Answer.'))}'; exit 0 ;;
         *" --provider split "*) echo '#{JSON.generate(report_event(split_answer))}'; exit 0 ;;
+        *" --provider split_next "*) echo '#{JSON.generate(report_event(split_next_answer))}'; exit 0 ;;
         *" --provider utf8 "*) echo '#{JSON.generate(report_event(non_ascii_answer))}'; exit 0 ;;
         *" --provider escaped "*) echo '#{JSON.generate(report_event(non_ascii_answer), ascii_only: true)}'; exit 0 ;;
         *" --provider fails "*) echo 'boom' >&2; exit 1 ;;
@@ -469,6 +475,7 @@ RSpec.describe 'agent-council end to end' do
     expect(findings).to include("\n- Project Root: #{expected_root}\n")
     expect(findings).to match(/^- Prompt: .*prompt\.md$/)
     expect(findings).to match(/^- Consolidated by: pi \/ split \/ c, \d{4}-\d\d-\d\dT/)
+    expect(findings).to include("\n- Recommended next prompt: [none]\n")
     expect(findings).to include("\nAgents consulted")
     expect(findings).to include('- #1 pi / done / m1', "## Findings\n\n1. A finding.\n")
     expect(findings).not_to match(/^---$|Consolidated Report|\| Field|=== META|Agent Consultants/)
@@ -482,8 +489,33 @@ RSpec.describe 'agent-council end to end' do
     run = JSON.parse(File.read(Dir.glob(File.join(work_dir, 'agent-council-reports/*/*/run.json')).first))
     expect(run['consolidations'].first['report']).to end_with('_consolidated_pi_split_c_findings.md')
     expect(run['consolidations'].first['meta_report']).to end_with('_consolidated_pi_split_c_meta.md')
+    expect(run['consolidations'].first).not_to include('recommended_next_prompt')
+    expect(reports('recommended-next-prompt.md')).to be_empty
     meta_report = run['consolidations'].first['meta_report']
     expect(File.basename(reports('*_meta.md').first)).to eq(File.basename(meta_report))
+  end
+
+  it 'extracts an optional === NEXT PROMPT === section to recommended-next-prompt.md' do
+    write_config(%w[done], consolidator: 'split_next')
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+    meta = File.read(reports('*_meta.md').first, encoding: 'UTF-8')
+    next_prompts = reports('recommended-next-prompt.md')
+    expect(next_prompts.size).to eq(1)
+    expect(File.read(next_prompts.first, encoding: 'UTF-8'))
+      .to eq("Review the fix diff without editing files.\n")
+    expect(findings).to include("\n- Recommended next prompt: recommended-next-prompt.md\n")
+    expect(findings).not_to include('=== NEXT PROMPT ===', 'Review the fix diff')
+    expect(meta).not_to include('=== NEXT PROMPT ===', 'Review the fix diff')
+    run = JSON.parse(File.read(Dir.glob(File.join(work_dir, 'agent-council-reports/*/*/run.json')).first))
+    expect(run['consolidations'].first['recommended_next_prompt']).to eq('recommended-next-prompt.md')
+    run_dir_pattern = '\d{4}-\d\d-\d\d/\d\d-\d\d-\d\d'
+    expect(File.read(out_path)).to match(
+      %r{^  Recommended next prompt: agent-council-reports/#{run_dir_pattern}/recommended-next-prompt\.md$}
+    )
   end
 
   # A fake claude, answering by model: denied, with a report and a refused

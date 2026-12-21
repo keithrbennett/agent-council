@@ -469,6 +469,13 @@ module AgentCouncil
   # the sections describing the consultation (see consolidate_prompt.md).
   CONSOLIDATED_META_MARKER = '=== META ==='
 
+  # Optional marker at the end of a consolidated report introducing a
+  # ready-to-use follow-up review prompt (see consolidate_prompt.md).
+  CONSOLIDATED_NEXT_PROMPT_MARKER = '=== NEXT PROMPT ==='
+
+  # Default filename in the run dir for an extracted follow-up review prompt.
+  RECOMMENDED_NEXT_PROMPT_NAME = 'recommended-next-prompt.md'
+
   # [[findings, meta], nil] if text can be split on its marker line, else
   # [nil, why]: a split that can't be trusted isn't made. The marker must occur once, with text on both sides and the
   # Agent Consultants heading opening the second (the template puts that
@@ -488,39 +495,149 @@ module AgentCouncil
     [parts, nil]
   end
 
-  # True if text ends inside a fenced code block, going by CommonMark's
-  # rules for top-level fences: three or more backticks or tildes, closed by
-  # a fence of the same character at least as long. A backtick fence's info
-  # string can't contain a backtick. Fences nested in block quotes or deeply
-  # indented list items aren't tracked.
-  module_function def inside_code_fence?(text)
-    open_fence = nil
-    text.each_line do |line|
-      fence = line[/\A {0,3}(`{3,}|~{3,})/, 1] or next
-      if open_fence.nil?
-        open_fence = fence unless fence.start_with?('`') && line.delete_prefix(fence).include?('`')
-      elsif fence[0] == open_fence[0] && fence.size >= open_fence.size && line.strip == fence
-        open_fence = nil
+  # Splits an optional === NEXT PROMPT === section off the end of meta.
+  # Returns [meta, next_prompt, warning]:
+  # - [meta, nil, nil] when the marker is absent.
+  # - [cleaned_meta, prompt_text, nil] when the marker occurs once outside a
+  #   code fence, in the Agent performance section (no later #/## heading
+  #   intervening), with non-empty text on both sides.
+  # - [meta, nil, reason] when the marker is repeated, indented too far, inside
+  #   a code fence, not in an Agent performance section, or missing text on
+  #   either side, leaving meta intact so the caller can warn without aborting
+  #   the findings/meta split.
+  module_function def extract_next_prompt(meta)
+    escaped = Regexp.escape(CONSOLIDATED_NEXT_PROMPT_MARKER)
+    pattern = /\A {0,3}#{escaped}[ \t\r]*\z/
+    indented_pattern = /\A[ \t]+#{escaped}[ \t\r]*\z/
+    markers = []
+    indented_marker = false
+    each_unfenced_line(meta) do |line, offset|
+      stripped = line.chomp
+      if stripped.match?(pattern)
+        markers << [offset, line.length]
+      elsif stripped.match?(indented_pattern)
+        indented_marker = true
       end
     end
-    !open_fence.nil?
+
+    line = "#{CONSOLIDATED_NEXT_PROMPT_MARKER} line"
+    if markers.empty?
+      return [meta, nil, "the #{line} is indented too far"] if indented_marker
+      return [meta, nil, "the #{line} is inside a code fence"] if meta.match?(/^[ \t]*#{escaped}[ \t\r]*$/)
+
+      return [meta, nil, nil]
+    end
+    return [meta, nil, "it has more than one #{line}"] if markers.size > 1
+
+    offset, length = markers.first
+    before = meta[0, offset]
+    after = meta[(offset + length)..]
+    if before.strip.empty? || after.strip.empty?
+      return [meta, nil, "there is no text on one side of the #{line}"]
+    end
+    unless ends_in_section?(before, 'Agent performance')
+      return [meta, nil, "the #{line} is not preceded by an Agent performance section"]
+    end
+
+    cleaned_meta = before.sub(/[ \t\r\n]*\z/, "\n")
+    prompt_text = after.lstrip.sub(/[ \t\r\n]*\z/, "\n")
+    [cleaned_meta, prompt_text, nil]
+  end
+
+  # True if the last top-level (# or ##) heading in text outside fenced code
+  # blocks is a level-2 heading matching heading (allowing 0-3 leading spaces
+  # per CommonMark; ### subheadings and #/## #<digit> per-agent headings inside
+  # the section do not reset it).
+  module_function def ends_in_section?(text, heading)
+    last_heading = nil
+    each_unfenced_line(text) do |line|
+      next unless line.match?(/\A {0,3}##?[ \t]+/)
+      next if line.match?(/\A {0,3}##?[ \t]+#\d+\b/)
+
+      last_heading = line
+    end
+    last_heading&.match?(/\A {0,3}##[ \t]+#{Regexp.escape(heading)}\b/i) || false
+  end
+
+  # True if text contains marker on its own line (allowing any leading spaces
+  # or tabs) outside a fenced code block.
+  module_function def contains_marker?(text, marker)
+    pattern = /\A[ \t]*#{Regexp.escape(marker)}[ \t\r]*\z/
+    each_unfenced_line(text) do |line|
+      return true if line.chomp.match?(pattern)
+    end
+    false
+  end
+
+  # Filename for an extracted follow-up review prompt in run_dir:
+  # recommended-next-prompt.md, unless that name belongs to a protected run
+  # file (e.g. a previous recommended-next-prompt.md passed back into a
+  # consolidated run, or the config copy), matched case-insensitively for
+  # macOS/Windows filesystems, in which case recommended-next-prompt-2.md
+  # (-3, ...).
+  module_function def recommended_next_prompt_filename(protected_names = [])
+    protected = protected_names.map(&:downcase)
+    return RECOMMENDED_NEXT_PROMPT_NAME unless protected.include?(RECOMMENDED_NEXT_PROMPT_NAME.downcase)
+
+    ext = File.extname(RECOMMENDED_NEXT_PROMPT_NAME)
+    base = File.basename(RECOMMENDED_NEXT_PROMPT_NAME, ext)
+    (2..).each do |n|
+      candidate = "#{base}-#{n}#{ext}"
+      return candidate unless protected.include?(candidate.downcase)
+    end
+  end
+
+  # Walks text line by line, tracking top-level CommonMark fenced code blocks
+  # (0-3 leading spaces, three or more backticks or tildes, closed by a fence
+  # of the same character at least as long; a backtick fence's info string
+  # can't contain a backtick). Yields each non-fence line and its character
+  # offset in text outside a code block when a block is given, and returns
+  # the unclosed fence delimiter (or nil if text ends outside a code fence).
+  # Fences nested in block quotes or deeply indented list items aren't tracked.
+  module_function def each_unfenced_line(text)
+    open_fence = nil
+    offset = 0
+    text.each_line do |line|
+      line_start = offset
+      offset += line.length
+      if (match = line.match(/\A {0,3}(`{3,}|~{3,})/))
+        fence = match[1]
+        if open_fence.nil?
+          open_fence = fence unless fence.start_with?('`') && match.post_match.include?('`')
+          next if open_fence
+        elsif fence[0] == open_fence[0] && fence.size >= open_fence.size && match.post_match.strip.empty?
+          open_fence = nil
+          next
+        end
+      end
+      yield line, line_start if open_fence.nil? && block_given?
+    end
+    open_fence
+  end
+
+  # True if text ends inside a fenced code block (see each_unfenced_line).
+  module_function def inside_code_fence?(text)
+    !each_unfenced_line(text).nil?
   end
 
   # Splits the consolidated report written to filename (the meta file's
   # name: run_agent creates it exclusively, so the name stays taken from
   # then on and concurrent consolidations of the same configuration can't
   # both succeed) in run_dir into a findings file, free of front matter and
-  # tables so it can be pasted into a chat as is, and the meta file with the
-  # rest, rewritten in place. head: the header run_agent put before the
-  # model's text, which stays in the meta file; labels: the analysts' full
-  # labels, for the findings file's legend; info: lines (without bullets)
-  # identifying the run, for its top. Returns the findings filename and the
-  # meta filename, or, if the report can't be split or the split files
-  # can't be written, the report under the unsplit name (see
-  # consolidated_filename) and nil, with a warning. consolidator: its
-  # config entry, which names the split files.
+  # tables so it can be pasted into a chat as is, the meta file with the
+  # rest, rewritten in place, and (when an optional === NEXT PROMPT ===
+  # section is present) recommended-next-prompt.md (overwriting any earlier
+  # one, unless protected_names includes that name). head: the header
+  # run_agent put before the model's text, which stays in the meta file;
+  # labels: the analysts' full labels, for the findings file's legend; info:
+  # lines (without bullets) identifying the run, for its top (a
+  # "Recommended next prompt:" line is appended automatically). Returns
+  # [findings_name, meta_name, next_prompt_name], or, if the report can't be
+  # split or the split files can't be written, [unsplit_or_original_name,
+  # nil, nil], with a warning. consolidator: its config entry, which names
+  # the split files.
   module_function def split_consolidated_report(run_dir, filename, file_prefix, consolidator, head, labels,
-    info = [])
+    info = [], protected_names: [])
     written = []
     path = File.join(run_dir, filename)
     unsplit_name = consolidated_filename(file_prefix, consolidator)
@@ -541,7 +658,21 @@ module AgentCouncil
     end
 
     findings, meta = parts
-    about = info.map { |line| "- #{line}\n" }.join
+    next_prompt_problem = nil
+    if contains_marker?(findings, CONSOLIDATED_NEXT_PROMPT_MARKER)
+      next_prompt_problem = "#{CONSOLIDATED_NEXT_PROMPT_MARKER} appeared before #{CONSOLIDATED_META_MARKER}"
+      next_prompt = nil
+    else
+      meta, next_prompt, next_prompt_problem = extract_next_prompt(meta)
+    end
+    if next_prompt_problem
+      warn "Not extracting recommended next prompt from #{relative_path(path)}: #{next_prompt_problem}"
+    end
+    target_next_prompt_name = recommended_next_prompt_filename(protected_names)
+    next_prompt_name = next_prompt ? target_next_prompt_name : nil
+
+    findings_info = [*info, "Recommended next prompt: #{next_prompt_name || '[none]'}"]
+    about = findings_info.map { |line| "- #{line}\n" }.join
     legend = labels.map { |label| "- #{label}" }.join("\n")
     # Recorded once the file exists, even if writing it then fails, so
     # cleanup removes a partial file; one that was already there (the
@@ -551,9 +682,35 @@ module AgentCouncil
       file.write("# Consolidated Findings\n\n#{about}\nAgents consulted (agent number, harness, " \
                  "provider, model):\n\n#{legend}\n\n#{findings}")
     end
+    # Stage the next prompt beside its target before touching meta, so a
+    # disk-full write fails cleanly without clobbering any pre-existing prompt
+    # file; rename it into place only after meta succeeds.
+    next_prompt_tmp = nil
+    if next_prompt_name
+      next_prompt_path = File.join(run_dir, next_prompt_name)
+      next_prompt_tmp = "#{next_prompt_path}.#{Process.pid}.tmp"
+      written << File.basename(next_prompt_tmp)
+      File.write(next_prompt_tmp, next_prompt)
+    end
     # Replaced atomically, so the whole report survives a failed write.
     atomic_write(path, "#{front}#{head}\n#{meta.lstrip}")
-    [findings_name, filename]
+    begin
+      if next_prompt_tmp
+        File.rename(next_prompt_tmp, next_prompt_path)
+        written.delete(File.basename(next_prompt_tmp))
+      elsif next_prompt_problem.nil?
+        # Remove any stale prompt file left by an earlier consolidation when a
+        # clean split has no === NEXT PROMPT === marker, so the directory stays
+        # consistent with "[none]" without discarding an existing prompt on a
+        # malformed marker (never touches protected inputs).
+        stale_path = File.join(run_dir, target_next_prompt_name)
+        FileUtils.rm_f(stale_path) if File.file?(stale_path)
+      end
+    rescue
+      atomic_write(path, content)
+      raise
+    end
+    [findings_name, filename, next_prompt_name]
   rescue => e
     # A failed split must not fail the consolidation, whose model call is
     # already paid for and whose report is intact. Without an unsplit name
@@ -567,20 +724,20 @@ module AgentCouncil
   end
 
   # Renames the report filename to unsplit_name, unless that is taken (then
-  # it stays as it is). Returns the name it ends up under and nil, as
+  # it stays as it is). Returns the name it ends up under and nil, nil, as
   # split_consolidated_report does for an unsplit report.
   module_function def keep_unsplit(run_dir, filename, unsplit_name)
     target = File.join(run_dir, unsplit_name)
     if File.exist?(target)
       warn "#{relative_path(target)} exists; leaving the report as #{filename}"
-      return [filename, nil]
+      return [filename, nil, nil]
     end
 
     File.rename(File.join(run_dir, filename), target)
-    [unsplit_name, nil]
+    [unsplit_name, nil, nil]
   rescue SystemCallError => e
     warn "Could not rename #{filename} to #{unsplit_name} (#{e.message}); leaving the report as #{filename}"
-    [filename, nil]
+    [filename, nil, nil]
   end
 
   # A valid, single-line UTF-8 project_root string, or nil when absent,
@@ -646,23 +803,25 @@ module AgentCouncil
 
   # Runs the configured consolidator model over a run's reports and writes
   # its report into the same run dir. Returns [label, ok, detail, usage,
-  # meta_name, warnings], as run_agent does with meta_name inserted:
-  # detail is the findings file's name when the report was split (see
-  # split_consolidated_report), and meta_name the meta file's (nil when
-  # unsplit or failed); never raises.
+  # meta_name, warnings, next_prompt_name], as run_agent does with meta_name
+  # and next_prompt_name added: detail is the findings file's name when the
+  # report was split (see split_consolidated_report), meta_name the meta
+  # file's (nil when unsplit or failed), and next_prompt_name the extracted
+  # follow-up prompt file's (nil when absent, unsplit, or failed); never
+  # raises.
   # analyst_runs: the run's run.json analyst entries, for the sources
   # table's durations and usage. failures: as for consolidation_prompt.
   # pool: as for run_agent.
   module_function def run_consolidation(consolidator, original_prompt, run_dir, file_prefix,
     meta: {}, prompt_path: nil, failures: [], analyst_runs: [], pool: nil)
     if (error = entry_error(consolidator))
-      return ['consolidator', false, "config entry #{error}", nil, nil, []]
+      return ['consolidator', false, "config entry #{error}", nil, nil, [], nil]
     end
 
     reports = collect_reports(File.join(run_dir, REVIEWS_DIR_NAME))
     if reports.empty?
       return [agent_descriptor(consolidator), false,
-        "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}", nil, nil, []]
+        "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}", nil, nil, [], nil]
     end
 
     prompt = consolidation_prompt(original_prompt, reports, failures)
@@ -694,12 +853,14 @@ module AgentCouncil
         prompt_path && "Prompt: #{File.basename(prompt_path)}",
         "Consolidated by: #{agent_descriptor(consolidator)}, #{meta['consolidated_at']}",
         ("Consolidator warnings: #{plain_line(warnings.join('; '))}" unless warnings.empty?)].compact
-      detail, meta_name = split_consolidated_report(run_dir, detail, file_prefix, consolidator, head, labels,
-        info)
+      protected_names = [meta['prompt_file'], meta['config_file'],
+        File.basename(ANALYST_FORMAT_PATH), RUN_FILENAME].compact
+      detail, meta_name, next_prompt_name = split_consolidated_report(run_dir, detail, file_prefix,
+        consolidator, head, labels, info, protected_names: protected_names)
     end
-    [label, ok, detail, usage, meta_name, warnings]
+    [label, ok, detail, usage, meta_name, warnings, next_prompt_name]
   rescue => e
-    [agent_descriptor(consolidator), false, failure_reason("#{e.class}: #{e.message}"), nil, nil, []]
+    [agent_descriptor(consolidator), false, failure_reason("#{e.class}: #{e.message}"), nil, nil, [], nil]
   end
 
   module_function def relative_path(path)
@@ -789,16 +950,22 @@ module AgentCouncil
   # A run.json entry for an agent's run_agent result and its elapsed
   # seconds: its report's path under dir (the run dir's reviews_dir for
   # analysts) on success, its error on failure. The harness is per entry,
-  # so a run can mix harnesses. meta_report: for a
-  # consolidation whose report was split (its detail is the findings file's
-  # name), the other file, which carries the front matter. warnings: the
-  # agent's warnings (see run_agent), recorded only if there are any.
+  # so a run can mix harnesses. meta_report: for a consolidation whose
+  # report was split (its detail is the findings file's name), the other
+  # file, which carries the front matter. recommended_next_prompt: the
+  # extracted follow-up review prompt file's name, recorded only if written.
+  # warnings: the agent's warnings (see run_agent), recorded only if there
+  # are any.
   module_function def run_entry(agent, ok, detail, elapsed, usage, index: nil, dir: nil, meta_report: nil,
-    warnings: nil)
+    recommended_next_prompt: nil, warnings: nil)
     entry = { 'agent_index' => index, 'harness' => Harnesses.name_of(agent), 'provider' => agent['provider'],
       'model' => agent['model'], 'ok' => ok }.compact
     entry[ok ? 'report' : 'error'] = ok && dir ? File.join(dir, detail) : detail
     entry['meta_report'] = (dir ? File.join(dir, meta_report) : meta_report) if ok && meta_report
+    if ok && recommended_next_prompt
+      entry['recommended_next_prompt'] =
+        dir ? File.join(dir, recommended_next_prompt) : recommended_next_prompt
+    end
     entry['warnings'] = warnings if warnings.is_a?(Array) && !warnings.empty?
     entry.merge('duration_seconds' => elapsed.round(1), 'usage' => usage)
   end
@@ -1518,11 +1685,15 @@ module AgentCouncil
     pool.start do
       timed { run_consolidation(consolidator, prompt, run_dir, file_prefix, pool: pool, **options) }
     end
-    (label, ok, detail, usage, meta_name, warnings), elapsed =
+    (label, ok, detail, usage, meta_name, warnings, next_prompt_name), elapsed =
       pool.collect(on_spawn: method(:puts_spawned)).first
     puts format_result_table([[label, ok, detail, elapsed, usage]])
     puts warning_lines(warnings)
-    run_entry(consolidator, ok, detail, elapsed, usage, meta_report: meta_name, warnings: warnings)
+    if ok && next_prompt_name
+      puts "  Recommended next prompt: #{relative_path(File.join(run_dir, next_prompt_name))}"
+    end
+    run_entry(consolidator, ok, detail, elapsed, usage, meta_report: meta_name,
+      recommended_next_prompt: next_prompt_name, warnings: warnings)
   end
 
   # True if name is a plain file name: no directory part or null byte, and

@@ -1283,6 +1283,7 @@ agent-council-reports/
       # _findings or _meta suffix)
       2026-09-02-16-21-43_codebase-review_consolidated_pi_opencode-go_glm-5.3_findings.md
       2026-09-02-16-21-43_codebase-review_consolidated_pi_opencode-go_glm-5.3_meta.md
+      recommended-next-prompt.md  # optional follow-up prompt, if extracted
     18-05-11/
       ...
   2026-09-03/
@@ -1343,7 +1344,9 @@ agent-council-reports/
   `duration_seconds`, `usage`, and `report` (its path in the run dir; for a
   split consolidation, the `*_findings.md` file) or `error`. A split
   consolidation also has `meta_report`, the `*_meta.md` file, which has the
-  front matter. Any entry the harness warned about (such as a Claude Code agent
+  front matter, and (when a follow-up prompt was extracted)
+  `recommended_next_prompt`, the extracted prompt's filename. Any entry the
+  harness warned about (such as a Claude Code agent
   with refused tool calls) also has `warnings`, a list of messages. The file
   also has `total_usage`, the entries' summed usage (`null` when no entry
   reported usage), whose `cost` is included only if every summed entry's cost is
@@ -1395,9 +1398,26 @@ agent-council-reports/
   this header and front matter in the `*_meta.md` file, and the text before it
   goes to the `*_findings.md` file under a `# Consolidated Findings` title, a
   few lines identifying the run (its stamp and query, the project root, the
-  prompt file, the consolidator and time, and any warnings about the
-  consolidator), and a legend of the agents (number, harness, provider, model).
-  If the marker is missing, repeated, inside a code fence, or not followed by
+  prompt file, the consolidator and time, any warnings about the consolidator,
+  and a `Recommended next prompt:` line giving either the extracted prompt's
+  filename or `[none]`), and a legend of the agents (number, harness, provider,
+  model). When a custom follow-up review prompt is warranted, the consolidator
+  adds an optional `=== NEXT PROMPT ===` marker after `Agent performance`; that
+  section is stripped from `*_meta.md`, written to `recommended-next-prompt.md`
+  in the run dir, and printed on the console. That file reflects the latest
+  split consolidation: when the report splits, a later `--consolidate`
+  overwrites it if a prompt is extracted or removes a stale one if no
+  `=== NEXT PROMPT ===` marker is present (leaving any existing file intact if
+  the marker is malformed or the report cannot be split, while `run.json` keeps
+  earlier entries' historical values). If `recommended-next-prompt.md` matches
+  a protected run file (the prompt or config copy, `analyst_format.md`, or
+  `run.json`, matched case-insensitively), the splitter uses
+  `recommended-next-prompt-2.md` (`-3.md`, ...) instead. A malformed
+  `=== NEXT PROMPT ===` marker (repeated, indented too far, inside a code
+  fence, before `=== META ===`, not in the `Agent performance` section (e.g.
+  another `#`/`##` heading intervenes), or missing text) warns and leaves the
+  section in place without aborting the findings/meta split. If
+  `=== META ===` is missing, repeated, inside a code fence, or not followed by
   the `Agent Consultants` heading, or the report no longer starts with the
   header written to it, the report is left unsplit, under the unsuffixed name,
   and a warning says why.

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Consolidated reports can recommend follow-up reviews and extract a
+  ready-to-run next prompt.** For code, commit, PR, and documentation reviews,
+  the consolidation template now includes a standalone
+  `## Recommended further review: <VERDICT>` section (`NONE`,
+  `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`) at the end of
+  `*_findings.md`, and an optional `=== NEXT PROMPT ===` section after
+  `## Agent performance`. When a custom follow-up prompt is extracted, it is
+  written to `recommended-next-prompt.md` in the run dir (with `-2.md`,
+  `-3.md`, ... fallback if a protected run file already has that name), printed
+  on the console, and recorded as `recommended_next_prompt` in `run.json`.
+  Every split `*_findings.md` header now includes a deterministic
+  `- Recommended next prompt:` line naming the file or `[none]`.
 - **Reports record the project root directory.** Analyst and consolidated
   reports now include `project_root` (the working directory being analyzed,
   with `~` for the home directory) in their YAML front matter and metadata

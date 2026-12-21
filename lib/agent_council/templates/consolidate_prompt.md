@@ -10,11 +10,15 @@ last, under "Agents without a report", each with its source label and the
 reason shown there (its failure, when known, and any warnings about that
 agent).
 
-Produce a consolidated report in two parts, using these sections in this
-order (omitting any conditional section that does not apply). The first part
-is the findings; the second describes the consultation itself. Between them,
-write a line containing exactly `=== META ===` and nothing else (once, and
-nowhere else in the report).
+Produce a consolidated report in two parts (or three when a custom follow-up
+review prompt is warranted), using these sections in this order (omitting
+any conditional section that does not apply). The first part is the
+findings; the second describes the consultation itself. Between them, write
+a line containing exactly `=== META ===` and nothing else (once, and nowhere
+else in the report). When a custom follow-up review prompt is warranted (see
+below), add a third part at the very end after a line containing exactly
+`=== NEXT PROMPT ===` and nothing else (once, and nowhere else in the
+report).
 
 ## Findings
 
@@ -83,14 +87,20 @@ hiding), and whether any analysts were impaired or missing.
   agent is enough (e.g. a few localized logic fixes or moderate regression
   risk where a full council would be overkill, and residual defect risk is
   low). Follow with a blockquoted paragraph of brief guidance on what to
-  focus on and any relevant nuance.
+  focus on and any relevant nuance, noting whether to reuse the original
+  prompt or use the recommended next prompt (when you emit one under
+  `=== NEXT PROMPT ===`, it is extracted to a separate file listed in the
+  findings header, so do not say "below" or mention `=== NEXT PROMPT ===`).
 - **FULL AGENT COUNCIL REVIEW** — warranted when fixes involve non-trivial
   logic, design, or state changes, OR when the volume/severity of
   substantive findings (e.g. any high-severity issue or multiple medium
   issues), low analyst overlap, or impaired coverage suggests that
   additional issues are likely to surface in a fresh pass. Follow with a
   blockquoted paragraph of brief guidance on what to focus on and any
-  relevant nuance.
+  relevant nuance, noting whether to reuse the original prompt (usually
+  preferred) or use the recommended next prompt (when you emit one under
+  `=== NEXT PROMPT ===`, it is extracted to a separate file listed in the
+  findings header, so do not say "below" or mention `=== NEXT PROMPT ===`).
 
 === META ===
 
@@ -108,9 +118,35 @@ metadata table lists warnings, such as tool calls its harness refused.
 A brief review of each agent that produced a report: how deep its research
 went (e.g. did it read code, run commands, verify claims) and how much it
 added to the review (unique or confirmed findings vs. noise or errors).
-For each agent, print a header line with its source label (`#<agent number>
-<harness> / <provider> / <model>`), followed by its duration. Then
-print a single text string below it with the performance information.
+For each agent, print a `###` header line with its source label
+(`#<agent number> <harness> / <provider> / <model>`), followed by its
+duration. Then print a single text string below it with the performance
+information.
+
+=== NEXT PROMPT ===
+
+Omit this marker and everything under it unless you recommended
+`SINGLE-AGENT REVIEW` or `FULL AGENT COUNCIL REVIEW` AND a focused, custom
+follow-up prompt is better than re-running the original prompt (usually
+true for `SINGLE-AGENT REVIEW`, and only occasionally for
+`FULL AGENT COUNCIL REVIEW`, where re-running the original prompt is
+normally preferred so the council keeps its full review guardrails and
+checks independently for regressions).
+
+When included, write a concise, self-contained, ready-to-use Markdown
+prompt directly after `=== NEXT PROMPT ===` (do not wrap it in a code
+fence, and do not include the prompt text in the findings section above):
+
+- Tell the reviewer not to edit any code or tracked files.
+- Identify what to inspect (e.g. the latest commit, amended diff, or PR)
+  and the specific fixes, edge cases, or risks to verify first and most
+  closely.
+- Keep the whole commit, PR, or change under review in scope so any other
+  substantive issues noticed outside the recent fixes are still reported,
+  while excluding unrelated preexisting issues (unless worsened by the
+  changes) and minor nits.
+- Keep test runs light if tests are relevant, and ask for concrete file
+  and line references for any issues found.
 
 Rules:
 - Begin directly with the "## Findings" section; do not add a

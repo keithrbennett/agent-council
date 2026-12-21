@@ -1591,6 +1591,20 @@ RSpec.describe AgentCouncil do
         .not_to include('meta_report')
     end
 
+    it "adds recommended_next_prompt to a successful consolidation's entry, and only then" do
+      entry = described_class.run_entry(agent, true, 'f.md', 1, nil,
+        recommended_next_prompt: 'recommended-next-prompt.md')
+      expect(entry).to include('recommended_next_prompt' => 'recommended-next-prompt.md')
+      expect(described_class.run_entry(agent, true, 'f.md', 1, nil, dir: 'd',
+        recommended_next_prompt: 'recommended-next-prompt.md'))
+        .to include('recommended_next_prompt' => 'd/recommended-next-prompt.md')
+      expect(described_class.run_entry(agent, true, 'f.md', 1, nil))
+        .not_to include('recommended_next_prompt')
+      expect(described_class.run_entry(agent, false, 'boom', 1, nil,
+        recommended_next_prompt: 'recommended-next-prompt.md'))
+        .not_to include('recommended_next_prompt')
+    end
+
     it "gives a failed agent's error, and null for unknown usage" do
       expect(described_class.run_entry(agent, false, 'boom', 2, nil))
         .to eq('harness' => 'pi', 'provider' => 'p', 'model' => 'm', 'ok' => false, 'error' => 'boom',
@@ -1912,7 +1926,7 @@ RSpec.describe AgentCouncil do
 
     it 'fails cleanly when the config entry is malformed' do
       expect(described_class.run_consolidation({ 'provider' => 'zai' }, 'prompt', '/tmp/x', 'prefix'))
-        .to eq(['consolidator', false, "config entry is missing 'harness' and 'model'", nil, nil, []])
+        .to eq(['consolidator', false, "config entry is missing 'harness' and 'model'", nil, nil, [], nil])
     end
 
     it 'fails cleanly when there are no reports to consolidate' do
@@ -1937,7 +1951,7 @@ RSpec.describe AgentCouncil do
         result = described_class.run_consolidation(zai,
           'prompt', dir, 'prefix')
         expect(result)
-          .to eq(['pi / zai / glm-5.3', false, 'ArgumentError: invalid byte sequence', nil, nil, []])
+          .to eq(['pi / zai / glm-5.3', false, 'ArgumentError: invalid byte sequence', nil, nil, [], nil])
       end
     end
 
@@ -2038,6 +2052,42 @@ RSpec.describe AgentCouncil do
         )
       end
     end
+
+    it 'avoids clobbering the run prompt copy when it is named recommended-next-prompt.md' do
+      Dir.mktmpdir do |dir|
+        reviews = File.join(dir, 'reviews')
+        FileUtils.mkdir_p(reviews)
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Original follow-up prompt.\n")
+        File.write(File.join(reviews, 'analyst.md'),
+          described_class.with_front_matter(
+            { 'harness' => 'claude', 'provider' => 'openai', 'model' => 'gpt-x' }, 'findings'
+          ))
+
+        allow(Time).to receive(:now).and_return(Time.new(2026, 9, 3, 19, 40, 5, '+07:00'))
+        allow(described_class).to receive(:run_agent) do |_agent, _prompt, run_dir, _prefix,
+          filename:, meta:, header: nil, pool: nil|
+          head = header.call('duration' => '00:00:05')
+          body = "#{head}\n## Findings\n\n1. Item\n\n=== META ===\n\n## Agent Consultants\n\nNone.\n\n" \
+                 "## Agent performance\n\nGood.\n\n=== NEXT PROMPT ===\n\nSecond follow-up prompt.\n"
+          File.write(File.join(run_dir, filename), described_class.with_front_matter(meta, body))
+          ['pi / zai / glm-5.3', true, filename, nil, []]
+        end
+
+        _label, ok, findings_name, _usage, _meta_name, _warnings, next_prompt_name =
+          described_class.run_consolidation(
+            zai, 'Original follow-up prompt.', dir, 'prefix',
+            meta:        { 'query' => 'q', 'prompt_file' => 'recommended-next-prompt.md',
+                           'config_file' => 'config.yml', 'timestamp' => '2026-09-03T19:23:57' },
+            prompt_path: 'recommended-next-prompt.md'
+          )
+        expect(ok).to be(true)
+        expect(next_prompt_name).to eq('recommended-next-prompt-2.md')
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Original follow-up prompt.\n")
+        expect(File.read(File.join(dir, 'recommended-next-prompt-2.md'))).to eq("Second follow-up prompt.\n")
+        expect(File.read(File.join(dir, findings_name)))
+          .to include("- Recommended next prompt: recommended-next-prompt-2.md\n")
+      end
+    end
   end
 
   describe '.consolidated_split' do
@@ -2107,6 +2157,13 @@ RSpec.describe AgentCouncil do
       expect(split_text("```\ncode\n`````\n#{meta}")).not_to be_nil
     end
 
+    it 'tracks indented backtick fences (1-3 leading spaces)' do
+      meta = "\n=== META ===\n\n## Agent Consultants\n"
+      expect(split_text("## Findings\n\n  ```md\n#{meta}  ```\n")).to be_nil
+      expect(split_text("## Findings\n\n  ```md\ncode\n  ```\n#{meta}")).not_to be_nil
+      expect(split_text("## Findings\n\n  ```ab`\n#{meta}")).not_to be_nil
+    end
+
     it 'says why it refuses' do
       expect(described_class.consolidated_split("f\n=== META ===\n## m\n=== META ===\n## n\n").last)
         .to include('more than one')
@@ -2114,6 +2171,153 @@ RSpec.describe AgentCouncil do
 
     it 'ignores the marker inside a line' do
       expect(split_text("see === META === here\n")).to be_nil
+    end
+  end
+
+  describe '.extract_next_prompt' do
+    it 'returns meta unchanged when the marker is absent' do
+      meta = "## Agent Consultants\n\n- #1\n\n## Agent performance\n\nGood.\n"
+      expect(described_class.extract_next_prompt(meta)).to eq([meta, nil, nil])
+    end
+
+    it 'splits an optional next-prompt section off the end of meta' do
+      meta = "\n## Agent Consultants\n\n- #1\n\n## Agent performance\n\nGood.\n\n" \
+             "=== NEXT PROMPT ===\n\nCheck edge cases.\n"
+      cleaned_meta, prompt_text, problem = described_class.extract_next_prompt(meta)
+      expect(cleaned_meta).to eq("\n## Agent Consultants\n\n- #1\n\n## Agent performance\n\nGood.\n")
+      expect(prompt_text).to eq("Check edge cases.\n")
+      expect(problem).to be_nil
+    end
+
+    it 'tolerates trailing whitespace, CRLF, and 0-3 leading spaces on the marker line' do
+      meta = [
+        "## Agent Consultants\r\n\r\n## Agent performance\r\n\r\nGood.\r\n\r\n",
+        "   === NEXT PROMPT ===  \r\n\r\nCheck it.\r\n",
+      ].join
+      cleaned_meta, prompt_text, problem = described_class.extract_next_prompt(meta)
+      expect(cleaned_meta).to eq("## Agent Consultants\r\n\r\n## Agent performance\r\n\r\nGood.\n")
+      expect(prompt_text).to eq("Check it.\n")
+      expect(problem).to be_nil
+    end
+
+    it 'refuses to extract and warns when the marker is repeated, fenced, misplaced, or empty' do
+      repeated = "## Agent Consultants\n## Agent performance\n" \
+                 "=== NEXT PROMPT ===\na\n=== NEXT PROMPT ===\nb\n"
+      expect(described_class.extract_next_prompt(repeated)).to eq(
+        [repeated, nil, 'it has more than one === NEXT PROMPT === line']
+      )
+
+      [
+        "```\n=== NEXT PROMPT ===\n```\n",
+        "  ```md\n=== NEXT PROMPT ===\n  ```\n",
+        "```\n    === NEXT PROMPT ===\n```\n",
+        "~~~\n=== NEXT PROMPT ===\n~~~\n",
+        "~~~\n=== NEXT PROMPT ===\n",
+      ].each do |fenced_block|
+        fenced = "## Agent Consultants\n## Agent performance\n#{fenced_block}"
+        expect(described_class.extract_next_prompt(fenced)).to eq(
+          [fenced, nil, 'the === NEXT PROMPT === line is inside a code fence']
+        )
+      end
+
+      [
+        "    === NEXT PROMPT ===\n\nFollow-up.\n",
+        "\t=== NEXT PROMPT ===\n\nFollow-up.\n",
+      ].each do |indented_block|
+        indented = "## Agent Consultants\n## Agent performance\n#{indented_block}"
+        expect(described_class.extract_next_prompt(indented)).to eq(
+          [indented, nil, 'the === NEXT PROMPT === line is indented too far']
+        )
+      end
+
+      empty = "## Agent Consultants\n## Agent performance\n=== NEXT PROMPT ===\n   \n"
+      expect(described_class.extract_next_prompt(empty)).to eq(
+        [empty, nil, 'there is no text on one side of the === NEXT PROMPT === line']
+      )
+
+      early = "## Agent Consultants\n\n- #1\n\n=== NEXT PROMPT ===\n\n## Agent performance\n\nGood.\n"
+      expect(described_class.extract_next_prompt(early)).to eq(
+        [early, nil, 'the === NEXT PROMPT === line is not preceded by an Agent performance section']
+      )
+    end
+
+    it 'extracts after a longer-closed fence or an indented backtick info string' do
+      [
+        "```\ncode\n`````\n",
+        "  ```ab`\n",
+      ].each do |prefix|
+        meta = "## Agent Consultants\n\n## Agent performance\n\n#{prefix}\n=== NEXT PROMPT ===\n\nCheck.\n"
+        _cleaned, prompt_text, problem = described_class.extract_next_prompt(meta)
+        expect(problem).to be_nil
+        expect(prompt_text).to eq("Check.\n")
+      end
+    end
+
+    it 'extracts the real marker when another copy appears inside a code fence' do
+      quoted_before = "## Agent Consultants\n\n## Agent performance\n\nQuoted:\n" \
+                      "```md\n=== NEXT PROMPT ===\n```\n\n=== NEXT PROMPT ===\n\nFollow-up.\n"
+      cleaned, prompt_text, problem = described_class.extract_next_prompt(quoted_before)
+      expect(problem).to be_nil
+      expect(cleaned).to eq("## Agent Consultants\n\n## Agent performance\n\nQuoted:\n" \
+                            "```md\n=== NEXT PROMPT ===\n```\n")
+      expect(prompt_text).to eq("Follow-up.\n")
+
+      quoted_after = "## Agent Consultants\n\n## Agent performance\n\nGood.\n\n" \
+                     "=== NEXT PROMPT ===\n\nCheck fence handling:\n```md\n=== NEXT PROMPT ===\n```\n"
+      cleaned, prompt_text, problem = described_class.extract_next_prompt(quoted_after)
+      expect(problem).to be_nil
+      expect(cleaned).to eq("## Agent Consultants\n\n## Agent performance\n\nGood.\n")
+      expect(prompt_text).to eq("Check fence handling:\n```md\n=== NEXT PROMPT ===\n```\n")
+
+      indented_before = [
+        "## Agent Consultants\n\n## Agent performance\n\nIndented code:\n\n",
+        "    === NEXT PROMPT ===\n\n=== NEXT PROMPT ===\n\nFollow-up.\n",
+      ].join
+      cleaned, prompt_text, problem = described_class.extract_next_prompt(indented_before)
+      expect(problem).to be_nil
+      expect(cleaned).to eq([
+        "## Agent Consultants\n\n## Agent performance\n\nIndented code:\n\n",
+        "    === NEXT PROMPT ===\n",
+      ].join)
+      expect(prompt_text).to eq("Follow-up.\n")
+    end
+
+    it 'requires an unfenced, immediately preceding Agent performance section (0-3 leading spaces)' do
+      indented = "## Agent Consultants\n\n   ## Agent performance\n\n### #1 pi / a / b\n\nGood.\n\n" \
+                 "## #2 claude / anthropic / c\n\nAlso good.\n\n# #3 muse / meta / d\n\nSolid.\n\n" \
+                 "=== NEXT PROMPT ===\n\nFollow-up.\n"
+      cleaned_meta, prompt_text, problem = described_class.extract_next_prompt(indented)
+      expect(problem).to be_nil
+      expect(prompt_text).to eq("Follow-up.\n")
+      expect(cleaned_meta).to include('### #1 pi / a / b', '## #2 claude / anthropic / c',
+        '# #3 muse / meta / d')
+
+      fenced_heading = "## Agent Consultants\n\n  ```md\n## Agent performance\n  ```\n\n" \
+                       "=== NEXT PROMPT ===\n\nFollow-up.\n"
+      expect(described_class.extract_next_prompt(fenced_heading)).to eq(
+        [fenced_heading, nil, 'the === NEXT PROMPT === line is not preceded by an Agent performance section']
+      )
+
+      intervening = "## Agent Consultants\n\n## Agent performance\n\nGood.\n\n" \
+                    "## Other section\n\nExtra.\n\n=== NEXT PROMPT ===\n\nFollow-up.\n"
+      expect(described_class.extract_next_prompt(intervening)).to eq(
+        [intervening, nil, 'the === NEXT PROMPT === line is not preceded by an Agent performance section']
+      )
+    end
+  end
+
+  describe '.recommended_next_prompt_filename' do
+    it 'defaults to recommended-next-prompt.md and falls back case-insensitively when protected' do
+      expect(described_class.recommended_next_prompt_filename).to eq('recommended-next-prompt.md')
+      expect(described_class.recommended_next_prompt_filename(['other.md']))
+        .to eq('recommended-next-prompt.md')
+      expect(described_class.recommended_next_prompt_filename(['recommended-next-prompt.md']))
+        .to eq('recommended-next-prompt-2.md')
+      expect(described_class.recommended_next_prompt_filename(['Recommended-Next-Prompt.md']))
+        .to eq('recommended-next-prompt-2.md')
+      expect(described_class.recommended_next_prompt_filename(
+        %w[recommended-next-prompt.md recommended-next-prompt-2.md]
+      )).to eq('recommended-next-prompt-3.md')
     end
   end
 
@@ -2131,13 +2335,14 @@ RSpec.describe AgentCouncil do
     let(:unsplit_name) { 'p_consolidated_pi_zai_glm.md' }
     let(:text) do
       "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n=== META ===\n\n" \
-        "## Agent Consultants\n\nc\n"
+        "## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
     end
 
-    def split(dir, head: self.head, info: [])
+    def split(dir, head: self.head, info: [], protected_names: [])
       consolidator = { 'provider' => 'zai', 'model' => 'glm' }
       labels = ['#1 pi / a / b']
-      described_class.split_consolidated_report(dir, meta_name, 'p', consolidator, head, labels, info)
+      described_class.split_consolidated_report(dir, meta_name, 'p', consolidator, head, labels, info,
+        protected_names: protected_names)
     end
 
     it "raises the error itself, not one from its fallback, when the entry can't name a file" do
@@ -2155,15 +2360,221 @@ RSpec.describe AgentCouncil do
 
         result = split(dir, info: ['Run: p', 'Consolidated by: pi / zai / glm'])
 
-        expect(result).to eq([findings_name, meta_name])
+        expect(result).to eq([findings_name, meta_name, nil])
         expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name)
         findings = File.read(File.join(dir, findings_name))
         expect(findings).to start_with(
-          "# Consolidated Findings\n\n- Run: p\n- Consolidated by: pi / zai / glm\n\nAgents consulted")
+          "# Consolidated Findings\n\n- Run: p\n- Consolidated by: pi / zai / glm\n" \
+          "- Recommended next prompt: [none]\n\nAgents consulted")
         expect(findings).to include("- #1 pi / a / b\n", "## Findings\n\n1. f\n")
         expect(findings).not_to include('---', 'Agent Consultants', '=== META', 'Consolidated Report')
         meta = File.read(File.join(dir, meta_name))
-        expect(meta).to eq("---\nrole: consolidator\n---\n\n#{head}\n## Agent Consultants\n\nc\n")
+        expect(meta).to eq(
+          "---\nrole: consolidator\n---\n\n#{head}\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+        )
+      end
+    end
+
+    it 'extracts an optional === NEXT PROMPT === section to recommended-next-prompt.md' do
+      Dir.mktmpdir do |dir|
+        with_next = "#{text}\n=== NEXT PROMPT ===\n\nReview the fix diff without editing files.\n"
+        File.write(File.join(dir, meta_name), with_next)
+
+        result = split(dir, info: ['Run: p'])
+
+        expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+        expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name, 'recommended-next-prompt.md')
+        findings = File.read(File.join(dir, findings_name))
+        expect(findings).to include("- Run: p\n- Recommended next prompt: recommended-next-prompt.md\n")
+        expect(findings).not_to include('=== NEXT PROMPT ===', 'Review the fix diff')
+        meta = File.read(File.join(dir, meta_name))
+        expect(meta).to eq(
+          "---\nrole: consolidator\n---\n\n#{head}\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+        )
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md')))
+          .to eq("Review the fix diff without editing files.\n")
+      end
+    end
+
+    it 'overwrites an existing recommended-next-prompt.md (last one wins)' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Old prompt.\n")
+        with_next = "#{text}\n=== NEXT PROMPT ===\n\nNewer prompt.\n"
+        File.write(File.join(dir, meta_name), with_next)
+
+        expect(split(dir)).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Newer prompt.\n")
+      end
+    end
+
+    it 'removes a stale recommended-next-prompt.md when a later consolidation extracts none' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Stale prompt.\n")
+        File.write(File.join(dir, meta_name), text)
+
+        expect(split(dir)).to eq([findings_name, meta_name, nil])
+        expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name)
+        expect(File.read(File.join(dir, findings_name))).to include("- Recommended next prompt: [none]\n")
+      end
+    end
+
+    it 'does not remove a protected recommended-next-prompt.md when a consolidation extracts none' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Input prompt.\n")
+        File.write(File.join(dir, meta_name), text)
+
+        expect(split(dir, protected_names: ['recommended-next-prompt.md']))
+          .to eq([findings_name, meta_name, nil])
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Input prompt.\n")
+      end
+    end
+
+    it 'picks a numbered filename when recommended-next-prompt.md is protected' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Input prompt.\n")
+        with_next = "#{text}\n=== NEXT PROMPT ===\n\nNext follow-up.\n"
+        File.write(File.join(dir, meta_name), with_next)
+
+        expect(split(dir, protected_names: ['recommended-next-prompt.md']))
+          .to eq([findings_name, meta_name, 'recommended-next-prompt-2.md'])
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Input prompt.\n")
+        expect(File.read(File.join(dir, 'recommended-next-prompt-2.md'))).to eq("Next follow-up.\n")
+        expect(File.read(File.join(dir, findings_name)))
+          .to include("- Recommended next prompt: recommended-next-prompt-2.md\n")
+      end
+    end
+
+    it 'warns and preserves any pre-existing next-prompt file when === NEXT PROMPT === is malformed' do
+      [
+        ["#{text}\n=== NEXT PROMPT ===\n   \n", /there is no text on one side/],
+        ["#{text}\n    === NEXT PROMPT ===\n\nFollow-up.\n", /is indented too far/],
+        ["#{text}\n\t=== NEXT PROMPT ===\n\nFollow-up.\n", /is indented too far/],
+      ].each do |malformed, warning_pattern|
+        Dir.mktmpdir do |dir|
+          File.write(File.join(dir, 'recommended-next-prompt.md'), "Prior prompt.\n")
+          File.write(File.join(dir, meta_name), malformed)
+
+          result = nil
+          expect { result = split(dir) }
+            .to output(/Not extracting recommended next prompt.*#{warning_pattern.source}/).to_stderr
+
+          expect(result).to eq([findings_name, meta_name, nil])
+          expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name, 'recommended-next-prompt.md')
+          expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
+          expect(File.read(File.join(dir, findings_name))).to include("- Recommended next prompt: [none]\n")
+        end
+      end
+    end
+
+    it 'warns when === NEXT PROMPT === appears in the findings part, unless inside a code fence' do
+      [
+        "=== NEXT PROMPT ===\n\nOops.\n",
+        "  === NEXT PROMPT ===\n\nIndented oops.\n",
+        "    === NEXT PROMPT ===\n\nFour-space oops.\n",
+        "\t=== NEXT PROMPT ===\n\nTab oops.\n",
+      ].each do |misplaced_block|
+        Dir.mktmpdir do |dir|
+          File.write(File.join(dir, 'recommended-next-prompt.md'), "Prior prompt.\n")
+          misplaced = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n" \
+                      "#{misplaced_block}\n=== META ===\n\n## Agent Consultants\n\nc\n"
+          File.write(File.join(dir, meta_name), misplaced)
+
+          result = nil
+          expect { result = split(dir) }
+            .to output(/Not extracting recommended next prompt.*appeared before === META ===/).to_stderr
+          expect(result).to eq([findings_name, meta_name, nil])
+          expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
+        end
+      end
+
+      [
+        "```\n=== NEXT PROMPT ===\n```\n",
+        "  ```md\n=== NEXT PROMPT ===\n  ```\n",
+        "~~~\n=== NEXT PROMPT ===\n~~~\n",
+        "```\n=== NEXT PROMPT ===\n`````\n",
+      ].each do |quoted_block|
+        Dir.mktmpdir do |dir|
+          quoted = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n#{quoted_block}\n" \
+                   "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n\n" \
+                   "=== NEXT PROMPT ===\n\nReal follow-up.\n"
+          File.write(File.join(dir, meta_name), quoted)
+
+          result = nil
+          expect { result = split(dir) }.not_to output.to_stderr
+          expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+          expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Real follow-up.\n")
+        end
+      end
+
+      ["```inline`\n", "  ```ab`\n"].each do |info_line|
+        Dir.mktmpdir do |dir|
+          not_a_fence = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n" \
+                        "#{info_line}=== NEXT PROMPT ===\n\n=== META ===\n\n" \
+                        "## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+          File.write(File.join(dir, meta_name), not_a_fence)
+
+          result = nil
+          expect { result = split(dir) }
+            .to output(/Not extracting recommended next prompt.*appeared before === META ===/).to_stderr
+          expect(result).to eq([findings_name, meta_name, nil])
+        end
+      end
+    end
+
+    it 'removes staged files and leaves a pre-existing next-prompt file intact when meta write fails' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'recommended-next-prompt.md'), "Prior prompt.\n")
+        with_next = "#{text}\n=== NEXT PROMPT ===\n\nFollow-up.\n"
+        File.write(File.join(dir, meta_name), with_next)
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename)
+          .with("#{File.join(dir, meta_name)}.#{Process.pid}.tmp", File.join(dir, meta_name))
+          .and_raise(Errno::ENOSPC)
+
+        result = nil
+        expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
+
+        expect(result).to eq([unsplit_name, nil, nil])
+        expect(Dir.children(dir)).to contain_exactly(unsplit_name, 'recommended-next-prompt.md')
+        expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
+        expect(File.read(File.join(dir, unsplit_name))).to eq(with_next)
+      end
+    end
+
+    it 'restores the unsplit report if renaming the staged next-prompt file fails' do
+      Dir.mktmpdir do |dir|
+        with_next = "#{text}\n=== NEXT PROMPT ===\n\nFollow-up.\n"
+        File.write(File.join(dir, meta_name), with_next)
+        next_prompt_path = File.join(dir, 'recommended-next-prompt.md')
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename)
+          .with("#{next_prompt_path}.#{Process.pid}.tmp", next_prompt_path)
+          .and_raise(Errno::EISDIR)
+
+        result = nil
+        expect { result = split(dir) }.to output(/Could not split.*Is a directory/).to_stderr
+
+        expect(result).to eq([unsplit_name, nil, nil])
+        expect(Dir.children(dir)).to eq([unsplit_name])
+        expect(File.read(File.join(dir, unsplit_name))).to eq(with_next)
+      end
+    end
+
+    it 'restores the unsplit report if removing a stale next-prompt file fails' do
+      Dir.mktmpdir do |dir|
+        stale_path = File.join(dir, 'recommended-next-prompt.md')
+        File.write(stale_path, "Stale prompt.\n")
+        File.write(File.join(dir, meta_name), text)
+        allow(FileUtils).to receive(:rm_f).and_call_original
+        allow(FileUtils).to receive(:rm_f).with(stale_path).and_raise(Errno::EACCES)
+
+        result = nil
+        expect { result = split(dir) }.to output(/Could not split.*Permission denied/).to_stderr
+
+        expect(result).to eq([unsplit_name, nil, nil])
+        expect(Dir.children(dir)).to contain_exactly(unsplit_name, 'recommended-next-prompt.md')
+        expect(File.read(File.join(dir, unsplit_name))).to eq(text)
+        expect(File.read(stale_path)).to eq("Stale prompt.\n")
       end
     end
 
@@ -2187,7 +2598,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
         expect(File.read(File.join(dir, unsplit_name))).to eq(text)
       end
@@ -2208,7 +2619,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2221,7 +2632,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(File.read(File.join(dir, findings_name))).to eq('stale')
         expect(File.read(File.join(dir, unsplit_name))).to eq(text)
       end
@@ -2232,7 +2643,7 @@ RSpec.describe AgentCouncil do
         File.binwrite(File.join(dir, meta_name), "#{head}\nbad \xFF\n=== META ===\n## Agent Consultants\n")
         result = nil
         expect { result = split(dir) }.to output(/Could not split/).to_stderr
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2243,7 +2654,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }
           .to output(/Not splitting .*_meta\.md: it has no === META === line/).to_stderr
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2254,7 +2665,7 @@ RSpec.describe AgentCouncil do
         File.write(File.join(dir, unsplit_name), 'other')
         result = nil
         expect { result = split(dir) }.to output(/Not splitting.*\n.*exists; leaving the report as/).to_stderr
-        expect(result).to eq([meta_name, nil])
+        expect(result).to eq([meta_name, nil, nil])
         expect(File.read(File.join(dir, unsplit_name))).to eq('other')
       end
     end
@@ -2265,7 +2676,7 @@ RSpec.describe AgentCouncil do
         allow(File).to receive(:rename).and_raise(Errno::EACCES)
         result = nil
         expect { result = split(dir) }.to output(/Could not rename .*Permission denied/).to_stderr
-        expect(result).to eq([meta_name, nil])
+        expect(result).to eq([meta_name, nil, nil])
       end
     end
 
@@ -2283,7 +2694,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir, head: 'other') }
           .to output(/Could not split .*header is not what was written/).to_stderr
-        expect(result).to eq([unsplit_name, nil])
+        expect(result).to eq([unsplit_name, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2291,7 +2702,7 @@ RSpec.describe AgentCouncil do
     it 'takes the whole body as the report when there is no header to skip' do
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, meta_name), "\n## Findings\n\nf\n=== META ===\n## Agent Consultants\n")
-        expect(split(dir, head: nil)).to eq([findings_name, meta_name])
+        expect(split(dir, head: nil)).to eq([findings_name, meta_name, nil])
         expect(File.read(File.join(dir,
           findings_name))).to include('Agents consulted (agent number, harness, ' \
           "provider, model):\n\n- #1 pi / a / b\n\n\n## Findings")
@@ -2300,9 +2711,11 @@ RSpec.describe AgentCouncil do
   end
 
   describe 'the consolidation template' do
-    it 'asks for the marker line the splitter looks for' do
+    it 'asks for the marker lines the splitter looks for' do
       template = File.read(described_class::CONSOLIDATE_PROMPT_PATH, encoding: 'UTF-8')
-      expect(template.lines.map(&:chomp)).to include(described_class::CONSOLIDATED_META_MARKER)
+      lines = template.lines.map(&:chomp)
+      expect(lines).to include(described_class::CONSOLIDATED_META_MARKER)
+      expect(lines).to include(described_class::CONSOLIDATED_NEXT_PROMPT_MARKER)
       # directly followed by the section the splitter requires to open the meta part
       marker = Regexp.escape(described_class::CONSOLIDATED_META_MARKER)
       expect(template).to match(/^#{marker}\n\n## Agent Consultants$/)

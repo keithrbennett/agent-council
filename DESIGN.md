@@ -1101,14 +1101,31 @@ longer starts with the header written to it, the report is left unsplit, with a
 warning that says why, rather than guessed at, and so it is if a split file
 can't be written; the original single file is not kept after a successful split,
 to avoid duplicate text. The findings file has no front matter, so it opens with
-a few lines identifying its run instead, and `run.json` records the meta file,
-which has the front matter, next to it. The consolidator's report is first
-written under the meta file's name, which, being created exclusively, keeps the
-configuration taken against a concurrent consolidation, and then rewritten in
-place; a report that can't be split is renamed to the unsuffixed name, which
-releases the meta name, so that guard covers split reports only. Each report's
-source label in the consolidator's prompt includes its harness, so findings can
-be attributed to harness, provider, and model.
+a few lines identifying its run instead (including `- Recommended next prompt:`
+with the extracted file's name or `[none]`), and `run.json` records the meta
+file, which has the front matter, next to it. When a custom follow-up review
+prompt is warranted, the consolidator appends an optional `=== NEXT PROMPT ===`
+marker after `Agent performance`; the splitter strips it from the meta file,
+stages it and renames it into place only after the meta file succeeds (so a
+failed split never clobbers a pre-existing prompt file), writes it to
+`recommended-next-prompt.md` in the run dir, prints its path on the console,
+and records `recommended_next_prompt` in `run.json`. That file reflects the
+latest split consolidation (overwritten when a later split `--consolidate`
+extracts a prompt, or removed when it has no `=== NEXT PROMPT ===` marker; a
+malformed marker or unsplit report leaves any existing prompt file intact); if
+the name matches a protected run file (the prompt or config copy,
+`analyst_format.md`, or `run.json`, matched case-insensitively), the splitter
+falls back to `recommended-next-prompt-2.md` (`-3.md`, ...). A malformed
+`=== NEXT PROMPT ===` section (repeated, indented too far, fenced, before
+`=== META ===`, not in the `Agent performance` section (e.g. another `#`/`##`
+heading intervenes), or missing text) warns without aborting the
+findings/meta split. The consolidator's report is
+first written under the meta file's name, which, being created exclusively,
+keeps the configuration taken against a concurrent consolidation, and then
+rewritten in place; a report that can't be split is renamed to the unsuffixed
+name, which releases the meta name, so that guard covers split reports only.
+Each report's source label in the consolidator's prompt includes its harness,
+so findings can be attributed to harness, provider, and model.
 
 The orchestrator already knows model identity, so analysts aren't asked to
 report it; the consolidator gets each report's source label from the
