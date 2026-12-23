@@ -16,6 +16,13 @@
     `-3.md`, ... if a protected run file — such as a reused prompt — already
     has that name), prints its path on the console, and records it as
     `recommended_next_prompt` in `run.json`.
+  - When the closing verdict is `SINGLE-AGENT REVIEW` or
+    `FULL AGENT COUNCIL REVIEW`, a copy-pasteable `Proposed command:` block is
+    appended to the end of `*_findings.md` and printed on the console, using
+    the extracted `recommended-next-prompt.md` path (or falling back to the
+    original prompt path) with `"$AGENT_COUNCIL_SINGLE_CONFIG"` for
+    single-agent reviews and the default or explicit config for full council
+    reviews.
   - Every split `*_findings.md` header now includes a
     `- Recommended next prompt:` line naming the file or `[none]`. A later
     split `--consolidate` overwrites `recommended-next-prompt.md` or removes

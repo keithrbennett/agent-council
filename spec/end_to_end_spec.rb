@@ -46,9 +46,18 @@ RSpec.describe 'agent-council end to end' do
       "## Agent Consultants\n\n- #1\n"
   end
   let(:split_next_answer) do
-    "#{split_answer}\n## Agent performance\n\nGood.\n\n" \
+    "## Findings\n\n1. A finding.\n\n---\n\n" \
+      "## Recommended further review: SINGLE-AGENT REVIEW\n\n> Check the fix.\n\n" \
+      "#{AgentCouncil::CONSOLIDATED_META_MARKER}\n\n" \
+      "## Agent Consultants\n\n- #1\n\n## Agent performance\n\nGood.\n\n" \
       "#{AgentCouncil::CONSOLIDATED_NEXT_PROMPT_MARKER}\n\n" \
       "Review the fix diff without editing files.\n"
+  end
+  let(:split_full_answer) do
+    "## Findings\n\n1. A big finding.\n\n---\n\n" \
+      "## Recommended further review: FULL AGENT COUNCIL REVIEW\n\n> Re-run the full council.\n\n" \
+      "#{AgentCouncil::CONSOLIDATED_META_MARKER}\n\n" \
+      "## Agent Consultants\n\n- #1\n\n## Agent performance\n\nGood.\n"
   end
   let(:non_ascii_answer) { 'Résumé ✓ “quoted”' }
   # The usage every fake report reports, and how its row shows it.
@@ -100,6 +109,7 @@ RSpec.describe 'agent-council end to end' do
         *" --provider done "*) echo '#{JSON.generate(report_event('Answer.'))}'; exit 0 ;;
         *" --provider split "*) echo '#{JSON.generate(report_event(split_answer))}'; exit 0 ;;
         *" --provider split_next "*) echo '#{JSON.generate(report_event(split_next_answer))}'; exit 0 ;;
+        *" --provider split_full "*) echo '#{JSON.generate(report_event(split_full_answer))}'; exit 0 ;;
         *" --provider utf8 "*) echo '#{JSON.generate(report_event(non_ascii_answer))}'; exit 0 ;;
         *" --provider escaped "*) echo '#{JSON.generate(report_event(non_ascii_answer), ascii_only: true)}'; exit 0 ;;
         *" --provider fails "*) echo 'boom' >&2; exit 1 ;;
@@ -513,9 +523,26 @@ RSpec.describe 'agent-council end to end' do
     run = JSON.parse(File.read(Dir.glob(File.join(work_dir, 'agent-council-reports/*/*/run.json')).first))
     expect(run['consolidations'].first['recommended_next_prompt']).to eq('recommended-next-prompt.md')
     run_dir_pattern = '\d{4}-\d\d-\d\d/\d\d-\d\d-\d\d'
-    expect(File.read(out_path)).to match(
-      %r{^  Recommended next prompt: agent-council-reports/#{run_dir_pattern}/recommended-next-prompt\.md$}
+    prompt_pattern = "agent-council-reports/#{run_dir_pattern}/recommended-next-prompt\\.md"
+    cmd_pattern = %r{agent-council #{prompt_pattern} "\$AGENT_COUNCIL_SINGLE_CONFIG"}
+    expect(findings).to match(
+      %r{\n\nProposed command:\n\n```sh\n#{cmd_pattern}\n```\n\z}
     )
+    expect(File.read(out_path)).to match(
+      %r{^  Recommended next prompt: #{prompt_pattern}\n  Proposed command:\n#{cmd_pattern}$}
+    )
+  end
+
+  it 'proposes a follow-up command using the original prompt when no next prompt is extracted' do
+    write_config(%w[done], consolidator: 'split_full')
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(0), output_report
+    findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+    expect(findings).to include("\n- Recommended next prompt: [none]\n")
+    expect(findings).to end_with("\n\nProposed command:\n\n```sh\nagent-council prompt.md config.yml\n```\n")
+    expect(File.read(out_path)).to include("  Proposed command:\nagent-council prompt.md config.yml\n")
   end
 
   # A fake claude, answering by model: denied, with a report and a refused
@@ -1093,6 +1120,18 @@ RSpec.describe 'agent-council end to end' do
       run = JSON.parse(File.read(reports('run.json').first))
       expect(run['consolidations'].last.values_at('harness', 'provider', 'warnings'))
         .to eq(['claude', 'anthropic', ['Claude Code refused 1 tool call: Bash (make)']])
+    end
+
+    it 'appends and prints the proposed follow-up command on --consolidate' do
+      run_dir = finished_run('split_full')
+
+      status = run_council(args: ['--consolidate', run_dir])
+
+      expect(status.exitstatus).to eq(0), output_report
+      expected_cmd = "agent-council #{run_dir}/prompt.md config.yml"
+      findings = File.read(reports('*_findings.md').first, encoding: 'UTF-8')
+      expect(findings).to end_with("\n\nProposed command:\n\n```sh\n#{expected_cmd}\n```\n")
+      expect(out).to include("  Proposed command:\n#{expected_cmd}\n")
     end
 
     it 'consolidates an existing run in place, running no analysts' do

@@ -46,11 +46,12 @@ RSpec.configure do |config|
   config.filter_run_excluding :packaging unless ENV['PACKAGING'] == '1'
 
   config.around do |example|
-    original = ENV[AgentCouncil::ENV_OPTS_VAR]
-    ENV.delete(AgentCouncil::ENV_OPTS_VAR)
+    vars = [AgentCouncil::ENV_OPTS_VAR, AgentCouncil::ENV_SINGLE_CONFIG_VAR]
+    originals = vars.to_h { |var| [var, ENV[var]] }
+    vars.each { |var| ENV.delete(var) }
     example.run
   ensure
-    ENV[AgentCouncil::ENV_OPTS_VAR] = original
+    originals&.each { |var, value| ENV[var] = value }
   end
 end
 

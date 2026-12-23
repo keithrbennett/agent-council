@@ -729,6 +729,25 @@ RSpec.describe AgentCouncil do
         .and output(/AGENT_COUNCIL_OPTS holds arguments inserted before the command-line ones/).to_stdout
     end
 
+    it 'aborts with a clear message when the explicit config argument is empty' do
+      File.write('p_prompt.md', 'hi')
+      expect { described_class.main(['p_prompt.md', '']) }
+        .to exit_with(1)
+        .and output(/Config file argument is empty.*AGENT_COUNCIL_SINGLE_CONFIG/).to_stderr
+    end
+
+    it 'documents AGENT_COUNCIL_SINGLE_CONFIG in the help output and shows its value when set' do
+      ENV[described_class::ENV_SINGLE_CONFIG_VAR] = '/tmp/single.yml'
+      expect { described_class.main(['-h']) }
+        .to exit_with(0)
+        .and output(
+          include(
+            'AGENT_COUNCIL_SINGLE_CONFIG is referenced in proposed SINGLE-AGENT REVIEW',
+            'Currently set to: "/tmp/single.yml"'
+          )
+        ).to_stdout
+    end
+
     it 'points to CAUTIONS.md in the help output' do
       cautions = File.join(described_class::PROJECT_ROOT, 'CAUTIONS.md')
       expect { described_class.main(['-h']) }
@@ -2213,7 +2232,8 @@ RSpec.describe AgentCouncil do
 
     it 'fails cleanly when the config entry is malformed' do
       expect(described_class.run_consolidation({ 'provider' => 'zai' }, 'prompt', '/tmp/x', 'prefix'))
-        .to eq(['consolidator', false, "config entry is missing 'harness' and 'model'", nil, nil, [], nil])
+        .to eq(['consolidator', false, "config entry is missing 'harness' and 'model'",
+          nil, nil, [], nil, nil])
     end
 
     it 'fails cleanly when there are no reports to consolidate' do
@@ -2238,7 +2258,8 @@ RSpec.describe AgentCouncil do
         result = described_class.run_consolidation(zai,
           'prompt', dir, 'prefix')
         expect(result)
-          .to eq(['pi / zai / glm-5.3', false, 'ArgumentError: invalid byte sequence', nil, nil, [], nil])
+          .to eq(['pi / zai / glm-5.3', false, 'ArgumentError: invalid byte sequence',
+            nil, nil, [], nil, nil])
       end
     end
 
@@ -2360,7 +2381,7 @@ RSpec.describe AgentCouncil do
           ['pi / zai / glm-5.3', true, filename, nil, []]
         end
 
-        _label, ok, findings_name, _usage, _meta_name, _warnings, next_prompt_name =
+        _label, ok, findings_name, _usage, _meta_name, _warnings, next_prompt_name, proposed_command =
           described_class.run_consolidation(
             zai, 'Original follow-up prompt.', dir, 'prefix',
             meta:        { 'query' => 'q', 'prompt_file' => 'recommended-next-prompt.md',
@@ -2369,10 +2390,48 @@ RSpec.describe AgentCouncil do
           )
         expect(ok).to be(true)
         expect(next_prompt_name).to eq('recommended-next-prompt-2.md')
+        expect(proposed_command).to be_nil
         expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Original follow-up prompt.\n")
         expect(File.read(File.join(dir, 'recommended-next-prompt-2.md'))).to eq("Second follow-up prompt.\n")
         expect(File.read(File.join(dir, findings_name)))
           .to include("- Recommended next prompt: recommended-next-prompt-2.md\n")
+      end
+    end
+
+    it 'returns proposed_command and appends it to findings for a follow-up review verdict' do
+      Dir.mktmpdir do |dir|
+        reviews = File.join(dir, 'reviews')
+        FileUtils.mkdir_p(reviews)
+        File.write(File.join(reviews, 'analyst.md'),
+          described_class.with_front_matter(
+            { 'harness' => 'claude', 'provider' => 'openai', 'model' => 'gpt-x' }, 'findings'
+          ))
+
+        allow(Time).to receive(:now).and_return(Time.new(2026, 9, 3, 19, 40, 5, '+07:00'))
+        allow(described_class).to receive(:run_agent) do |_agent, _prompt, run_dir, _prefix,
+          filename:, meta:, header: nil, pool: nil|
+          head = header.call('duration' => '00:00:05')
+          body = "#{head}\n## Findings\n\n1. Item\n\n---\n\n" \
+                 "## Recommended further review: SINGLE-AGENT REVIEW\n\n> Focus on item 1.\n\n" \
+                 "=== META ===\n\n## Agent Consultants\n\nNone.\n\n" \
+                 "## Agent performance\n\nGood.\n\n=== NEXT PROMPT ===\n\nVerify item 1.\n"
+          File.write(File.join(run_dir, filename), described_class.with_front_matter(meta, body))
+          ['pi / zai / glm-5.3', true, filename, nil, []]
+        end
+
+        _label, ok, findings_name, _usage, _meta_name, _warnings, next_prompt_name, proposed_command =
+          described_class.run_consolidation(
+            zai, 'Review.', dir, 'prefix',
+            meta:        { 'query' => 'q', 'timestamp' => '2026-09-03T19:23:57' },
+            prompt_path: 'prompts/q.md'
+          )
+        expected_prompt = described_class.relative_path(File.join(dir, 'recommended-next-prompt.md'))
+        expected_cmd = "agent-council #{Shellwords.escape(expected_prompt)} \"$AGENT_COUNCIL_SINGLE_CONFIG\""
+        expect(ok).to be(true)
+        expect(next_prompt_name).to eq('recommended-next-prompt.md')
+        expect(proposed_command).to eq(expected_cmd)
+        expect(File.read(File.join(dir, findings_name)))
+          .to end_with("\n\nProposed command:\n\n```sh\n#{expected_cmd}\n```\n")
       end
     end
   end
@@ -2608,6 +2667,142 @@ RSpec.describe AgentCouncil do
     end
   end
 
+  describe '.recommended_review_verdict' do
+    it 'recognizes NONE, SINGLE-AGENT REVIEW, and FULL AGENT COUNCIL REVIEW headings' do
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n---\n\n## Recommended further review: NONE\n"
+      )).to eq(:none)
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n---\n\n## Recommended further review: SINGLE-AGENT REVIEW\n\n> Check it.\n"
+      )).to eq(:single)
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n## recommended further review: single agent review\n"
+      )).to eq(:single)
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n---\n\n## Recommended further review: FULL AGENT COUNCIL REVIEW\n"
+      )).to eq(:full)
+    end
+
+    it 'tolerates markdown emphasis, code spans, trailing punctuation, closing hashes, and ### subheadings' do
+      expect(described_class.recommended_review_verdict(
+        "## Recommended further review: **SINGLE-AGENT REVIEW** ##\n\n### Focus\n\nDetails.\n"
+      )).to eq(:single)
+      expect(described_class.recommended_review_verdict(
+        "## Recommended further review: **SINGLE-AGENT REVIEW**.\n"
+      )).to eq(:single)
+      expect(described_class.recommended_review_verdict(
+        "  ## Recommended further review: `FULL AGENT COUNCIL REVIEW`.\n"
+      )).to eq(:full)
+    end
+
+    it 'ignores headings inside code fences or followed by another ## heading' do
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n```md\n## Recommended further review: SINGLE-AGENT REVIEW\n```\n"
+      )).to be_nil
+      expect(described_class.recommended_review_verdict(
+        "## Findings\n\n## Recommended further review: SINGLE-AGENT REVIEW\n\n## Overall assessment\n"
+      )).to be_nil
+      expect(described_class.recommended_review_verdict("## Findings\n\nNo review section.\n")).to be_nil
+      expect(described_class.recommended_review_verdict(
+        "## Recommended further review: MAYBE\n"
+      )).to be_nil
+    end
+  end
+
+  describe '.proposed_next_command' do
+    it 'formats SINGLE-AGENT REVIEW with $AGENT_COUNCIL_SINGLE_CONFIG' do
+      expect(described_class.proposed_next_command(:single, 'reports/recommended-next-prompt.md'))
+        .to eq('agent-council reports/recommended-next-prompt.md "$AGENT_COUNCIL_SINGLE_CONFIG"')
+    end
+
+    it 'formats FULL AGENT COUNCIL REVIEW with or without an explicit config path' do
+      expect(described_class.proposed_next_command(:full, 'prompts/review.md'))
+        .to eq('agent-council prompts/review.md')
+      expect(described_class.proposed_next_command(:full, 'prompts/review.md',
+        full_config_path: 'configs/council.yml'))
+        .to eq('agent-council prompts/review.md configs/council.yml')
+    end
+
+    it 'shell-escapes paths with spaces and special characters' do
+      expect(described_class.proposed_next_command(:single, 'my dir/next (1).md'))
+        .to eq('agent-council my\\ dir/next\\ \\(1\\).md "$AGENT_COUNCIL_SINGLE_CONFIG"')
+      expect(described_class.proposed_next_command(:full, 'my dir/p.md',
+        full_config_path: 'my dir/c.yml'))
+        .to eq('agent-council my\\ dir/p.md my\\ dir/c.yml')
+    end
+
+    it 'returns nil for :none, nil verdict, missing prompt, control chars, or invalid-encoding paths' do
+      invalid_utf8 = "bad\xFF.md".dup.force_encoding(Encoding::UTF_8)
+      binary_non_ascii = "bad\xFF.md".b
+      expect(described_class.proposed_next_command(:none, 'p.md')).to be_nil
+      expect(described_class.proposed_next_command(nil, 'p.md')).to be_nil
+      expect(described_class.proposed_next_command(:single, nil)).to be_nil
+      expect(described_class.proposed_next_command(:single, '  ')).to be_nil
+      expect(described_class.proposed_next_command(:single, "p.md\nrm -rf /")).to be_nil
+      expect(described_class.proposed_next_command(:single, invalid_utf8)).to be_nil
+      expect(described_class.proposed_next_command(:single, binary_non_ascii)).to be_nil
+      expect(described_class.proposed_next_command(:full, 'p.md',
+        full_config_path: "c.yml\e[31m")).to be_nil
+      expect(described_class.proposed_next_command(:full, 'p.md',
+        full_config_path: invalid_utf8)).to be_nil
+      expect(described_class.proposed_next_command(:full, 'p.md',
+        full_config_path: binary_non_ascii)).to be_nil
+    end
+  end
+
+  describe '.consolidate_full_config_path' do
+    it 'omits the config path when config_source matches the current default config' do
+      Dir.mktmpdir do |dir|
+        Dir.chdir(dir) do
+          default_path = File.join(dir, 'agent-council.yml')
+          File.write(default_path, "agents: []\n")
+          run_copy = File.join(dir, 'run', 'agent-council.yml')
+          source = described_class.display_source_path(default_path)
+
+          expect(described_class.consolidate_full_config_path(run_copy, source)).to be_nil
+        end
+      end
+    end
+
+    it 'uses the original non-default config_source when it still exists, else the run copy' do
+      Dir.mktmpdir do |dir|
+        Dir.chdir(dir) do
+          custom = File.join(dir, 'custom.yml')
+          File.write(custom, "agents: []\n")
+          run_copy = File.join(dir, 'run', 'custom.yml')
+          source = described_class.display_source_path(custom)
+
+          expect(described_class.consolidate_full_config_path(run_copy, source)).to eq('custom.yml')
+
+          File.delete(custom)
+          expect(described_class.consolidate_full_config_path(run_copy, source)).to eq('run/custom.yml')
+        end
+      end
+    end
+
+    it 'falls back to the run copy for older runs without config_source even when a default exists' do
+      Dir.mktmpdir do |dir|
+        Dir.chdir(dir) do
+          File.write(File.join(dir, 'agent-council.yml'), "agents: []\n")
+          run_copy = File.join(dir, 'run', 'config.yml')
+          expect(described_class.consolidate_full_config_path(run_copy, nil)).to eq('run/config.yml')
+        end
+      end
+    end
+
+    it 'falls back to the run copy when config_source is absent or invalid and no default exists' do
+      Dir.mktmpdir do |dir|
+        Dir.chdir(dir) do
+          allow(described_class).to receive(:resolve_config_path).with(nil).and_return(nil)
+          run_copy = File.join(dir, 'run', 'config.yml')
+          invalid_utf8 = "bad\xFF.yml".dup.force_encoding(Encoding::UTF_8)
+          expect(described_class.consolidate_full_config_path(run_copy, nil)).to eq('run/config.yml')
+          expect(described_class.consolidate_full_config_path(run_copy, invalid_utf8)).to eq('run/config.yml')
+        end
+      end
+    end
+  end
+
   describe '.agent_label' do
     it 'formats harness, provider, and model, with an optional agent number' do
       expect(described_class.agent_label('h', 'p', 'm', 2)).to eq('#2 h / p / m')
@@ -2625,11 +2820,12 @@ RSpec.describe AgentCouncil do
         "## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
     end
 
-    def split(dir, head: self.head, info: [], protected_names: [])
+    def split(dir, head: self.head, info: [], protected_names: [], prompt_path: nil,
+      full_config_path: nil)
       consolidator = { 'provider' => 'zai', 'model' => 'glm' }
       labels = ['#1 pi / a / b']
       described_class.split_consolidated_report(dir, meta_name, 'p', consolidator, head, labels, info,
-        protected_names: protected_names)
+        protected_names: protected_names, prompt_path: prompt_path, full_config_path: full_config_path)
     end
 
     it "raises the error itself, not one from its fallback, when the entry can't name a file" do
@@ -2647,7 +2843,7 @@ RSpec.describe AgentCouncil do
 
         result = split(dir, info: ['Run: p', 'Consolidated by: pi / zai / glm'])
 
-        expect(result).to eq([findings_name, meta_name, nil])
+        expect(result).to eq([findings_name, meta_name, nil, nil])
         expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name)
         findings = File.read(File.join(dir, findings_name))
         expect(findings).to start_with(
@@ -2669,7 +2865,7 @@ RSpec.describe AgentCouncil do
 
         result = split(dir, info: ['Run: p'])
 
-        expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+        expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md', nil])
         expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name, 'recommended-next-prompt.md')
         findings = File.read(File.join(dir, findings_name))
         expect(findings).to include("- Run: p\n- Recommended next prompt: recommended-next-prompt.md\n")
@@ -2683,13 +2879,95 @@ RSpec.describe AgentCouncil do
       end
     end
 
+    it 'appends a proposed command for SINGLE-AGENT REVIEW using the extracted next prompt or fallback' do
+      Dir.mktmpdir do |dir|
+        single_body = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n---\n\n" \
+                      "## Recommended further review: SINGLE-AGENT REVIEW\n\n> Check the fix.\n\n" \
+                      "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n\n" \
+                      "=== NEXT PROMPT ===\n\nVerify the fix.\n"
+        File.write(File.join(dir, meta_name), single_body)
+
+        result = split(dir, prompt_path: 'prompts/orig.md')
+        expected_prompt = described_class.relative_path(File.join(dir, 'recommended-next-prompt.md'))
+        expected_cmd = "agent-council #{Shellwords.escape(expected_prompt)} \"$AGENT_COUNCIL_SINGLE_CONFIG\""
+
+        expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md', expected_cmd])
+        expect(File.read(File.join(dir, findings_name)))
+          .to end_with("> Check the fix.\n\nProposed command:\n\n```sh\n#{expected_cmd}\n```\n")
+      end
+
+      Dir.mktmpdir do |dir|
+        single_no_next = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n---\n\n" \
+                         "## Recommended further review: SINGLE-AGENT REVIEW\n\n> Reuse original.\n\n" \
+                         "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+        File.write(File.join(dir, meta_name), single_no_next)
+
+        result = split(dir, prompt_path: 'prompts/orig.md')
+        expected_cmd = 'agent-council prompts/orig.md "$AGENT_COUNCIL_SINGLE_CONFIG"'
+
+        expect(result).to eq([findings_name, meta_name, nil, expected_cmd])
+        expect(File.read(File.join(dir, findings_name)))
+          .to end_with("> Reuse original.\n\nProposed command:\n\n```sh\n#{expected_cmd}\n```\n")
+      end
+    end
+
+    it 'appends a proposed command for FULL AGENT COUNCIL REVIEW and omits it for NONE' do
+      Dir.mktmpdir do |dir|
+        full_body = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n---\n\n" \
+                    "## Recommended further review: FULL AGENT COUNCIL REVIEW\n\n> Re-run full.\n\n" \
+                    "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+        File.write(File.join(dir, meta_name), full_body)
+
+        result = split(dir, prompt_path: 'prompts/orig.md', full_config_path: 'my-council.yml')
+        expected_cmd = 'agent-council prompts/orig.md my-council.yml'
+
+        expect(result).to eq([findings_name, meta_name, nil, expected_cmd])
+        expect(File.read(File.join(dir, findings_name)))
+          .to end_with("> Re-run full.\n\nProposed command:\n\n```sh\n#{expected_cmd}\n```\n")
+      end
+
+      Dir.mktmpdir do |dir|
+        none_body = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n---\n\n" \
+                    "## Recommended further review: NONE\n\n> All good.\n\n" \
+                    "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+        File.write(File.join(dir, meta_name), none_body)
+
+        result = split(dir, prompt_path: 'prompts/orig.md')
+        expect(result).to eq([findings_name, meta_name, nil, nil])
+        expect(File.read(File.join(dir, findings_name))).not_to include('Proposed command:')
+      end
+    end
+
+    it 'still splits findings and meta cleanly when prompt_path or full_config_path is invalid' do
+      invalid_utf8 = "bad\xFF.md".dup.force_encoding(Encoding::UTF_8)
+      binary_non_ascii = "bad\xFF.yml".b
+      [
+        [invalid_utf8, binary_non_ascii],
+        ["bad\0.md", nil],
+      ].each do |bad_prompt, bad_config|
+        Dir.mktmpdir do |dir|
+          full_body = "---\nrole: consolidator\n---\n\n#{head}\n## Findings\n\n1. f\n\n---\n\n" \
+                      "## Recommended further review: FULL AGENT COUNCIL REVIEW\n\n> Re-run.\n\n" \
+                      "=== META ===\n\n## Agent Consultants\n\nc\n\n## Agent performance\n\np\n"
+          File.write(File.join(dir, meta_name), full_body)
+
+          result = nil
+          expect do
+            result = split(dir, prompt_path: bad_prompt, full_config_path: bad_config)
+          end.not_to output.to_stderr
+          expect(result).to eq([findings_name, meta_name, nil, nil])
+          expect(File.read(File.join(dir, findings_name))).not_to include('Proposed command:')
+        end
+      end
+    end
+
     it 'overwrites an existing recommended-next-prompt.md (last one wins)' do
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, 'recommended-next-prompt.md'), "Old prompt.\n")
         with_next = "#{text}\n=== NEXT PROMPT ===\n\nNewer prompt.\n"
         File.write(File.join(dir, meta_name), with_next)
 
-        expect(split(dir)).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+        expect(split(dir)).to eq([findings_name, meta_name, 'recommended-next-prompt.md', nil])
         expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Newer prompt.\n")
       end
     end
@@ -2699,7 +2977,7 @@ RSpec.describe AgentCouncil do
         File.write(File.join(dir, 'recommended-next-prompt.md'), "Stale prompt.\n")
         File.write(File.join(dir, meta_name), text)
 
-        expect(split(dir)).to eq([findings_name, meta_name, nil])
+        expect(split(dir)).to eq([findings_name, meta_name, nil, nil])
         expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name)
         expect(File.read(File.join(dir, findings_name))).to include("- Recommended next prompt: [none]\n")
       end
@@ -2711,7 +2989,7 @@ RSpec.describe AgentCouncil do
         File.write(File.join(dir, meta_name), text)
 
         expect(split(dir, protected_names: ['recommended-next-prompt.md']))
-          .to eq([findings_name, meta_name, nil])
+          .to eq([findings_name, meta_name, nil, nil])
         expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Input prompt.\n")
       end
     end
@@ -2723,7 +3001,7 @@ RSpec.describe AgentCouncil do
         File.write(File.join(dir, meta_name), with_next)
 
         expect(split(dir, protected_names: ['recommended-next-prompt.md']))
-          .to eq([findings_name, meta_name, 'recommended-next-prompt-2.md'])
+          .to eq([findings_name, meta_name, 'recommended-next-prompt-2.md', nil])
         expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Input prompt.\n")
         expect(File.read(File.join(dir, 'recommended-next-prompt-2.md'))).to eq("Next follow-up.\n")
         expect(File.read(File.join(dir, findings_name)))
@@ -2745,7 +3023,7 @@ RSpec.describe AgentCouncil do
           expect { result = split(dir) }
             .to output(/Not extracting recommended next prompt.*#{warning_pattern.source}/).to_stderr
 
-          expect(result).to eq([findings_name, meta_name, nil])
+          expect(result).to eq([findings_name, meta_name, nil, nil])
           expect(Dir.children(dir)).to contain_exactly(findings_name, meta_name, 'recommended-next-prompt.md')
           expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
           expect(File.read(File.join(dir, findings_name))).to include("- Recommended next prompt: [none]\n")
@@ -2769,7 +3047,7 @@ RSpec.describe AgentCouncil do
           result = nil
           expect { result = split(dir) }
             .to output(/Not extracting recommended next prompt.*appeared before === META ===/).to_stderr
-          expect(result).to eq([findings_name, meta_name, nil])
+          expect(result).to eq([findings_name, meta_name, nil, nil])
           expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
         end
       end
@@ -2788,7 +3066,7 @@ RSpec.describe AgentCouncil do
 
           result = nil
           expect { result = split(dir) }.not_to output.to_stderr
-          expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md'])
+          expect(result).to eq([findings_name, meta_name, 'recommended-next-prompt.md', nil])
           expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Real follow-up.\n")
         end
       end
@@ -2803,7 +3081,7 @@ RSpec.describe AgentCouncil do
           result = nil
           expect { result = split(dir) }
             .to output(/Not extracting recommended next prompt.*appeared before === META ===/).to_stderr
-          expect(result).to eq([findings_name, meta_name, nil])
+          expect(result).to eq([findings_name, meta_name, nil, nil])
         end
       end
     end
@@ -2821,7 +3099,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to contain_exactly(unsplit_name, 'recommended-next-prompt.md')
         expect(File.read(File.join(dir, 'recommended-next-prompt.md'))).to eq("Prior prompt.\n")
         expect(File.read(File.join(dir, unsplit_name))).to eq(with_next)
@@ -2841,7 +3119,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*Is a directory/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
         expect(File.read(File.join(dir, unsplit_name))).to eq(with_next)
       end
@@ -2858,7 +3136,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*Permission denied/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to contain_exactly(unsplit_name, 'recommended-next-prompt.md')
         expect(File.read(File.join(dir, unsplit_name))).to eq(text)
         expect(File.read(stale_path)).to eq("Stale prompt.\n")
@@ -2885,7 +3163,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
         expect(File.read(File.join(dir, unsplit_name))).to eq(text)
       end
@@ -2906,7 +3184,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split.*No space left/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2919,7 +3197,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }.to output(/Could not split/).to_stderr
 
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(File.read(File.join(dir, findings_name))).to eq('stale')
         expect(File.read(File.join(dir, unsplit_name))).to eq(text)
       end
@@ -2930,7 +3208,7 @@ RSpec.describe AgentCouncil do
         File.binwrite(File.join(dir, meta_name), "#{head}\nbad \xFF\n=== META ===\n## Agent Consultants\n")
         result = nil
         expect { result = split(dir) }.to output(/Could not split/).to_stderr
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2941,7 +3219,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir) }
           .to output(/Not splitting .*_meta\.md: it has no === META === line/).to_stderr
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2952,7 +3230,7 @@ RSpec.describe AgentCouncil do
         File.write(File.join(dir, unsplit_name), 'other')
         result = nil
         expect { result = split(dir) }.to output(/Not splitting.*\n.*exists; leaving the report as/).to_stderr
-        expect(result).to eq([meta_name, nil, nil])
+        expect(result).to eq([meta_name, nil, nil, nil])
         expect(File.read(File.join(dir, unsplit_name))).to eq('other')
       end
     end
@@ -2963,7 +3241,7 @@ RSpec.describe AgentCouncil do
         allow(File).to receive(:rename).and_raise(Errno::EACCES)
         result = nil
         expect { result = split(dir) }.to output(/Could not rename .*Permission denied/).to_stderr
-        expect(result).to eq([meta_name, nil, nil])
+        expect(result).to eq([meta_name, nil, nil, nil])
       end
     end
 
@@ -2981,7 +3259,7 @@ RSpec.describe AgentCouncil do
         result = nil
         expect { result = split(dir, head: 'other') }
           .to output(/Could not split .*header is not what was written/).to_stderr
-        expect(result).to eq([unsplit_name, nil, nil])
+        expect(result).to eq([unsplit_name, nil, nil, nil])
         expect(Dir.children(dir)).to eq([unsplit_name])
       end
     end
@@ -2989,7 +3267,7 @@ RSpec.describe AgentCouncil do
     it 'takes the whole body as the report when there is no header to skip' do
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, meta_name), "\n## Findings\n\nf\n=== META ===\n## Agent Consultants\n")
-        expect(split(dir, head: nil)).to eq([findings_name, meta_name, nil])
+        expect(split(dir, head: nil)).to eq([findings_name, meta_name, nil, nil])
         expect(File.read(File.join(dir,
           findings_name))).to include('Agents consulted (agent number, harness, ' \
           "provider, model):\n\n- #1 pi / a / b\n\n\n## Findings")

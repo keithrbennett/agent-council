@@ -1120,6 +1120,17 @@ already expanded it.) A malformed value, such as one with an unclosed quote,
 makes every command fail, `-h`, `-v`, `--gem-dir`, and `--project-url` included,
 with a message naming `AGENT_COUNCIL_OPTS`.
 
+For copy-pasteable `SINGLE-AGENT REVIEW` follow-up commands printed at the end
+of consolidated findings and on the console, set `AGENT_COUNCIL_SINGLE_CONFIG`
+to your single-agent config file:
+
+```bash
+export AGENT_COUNCIL_SINGLE_CONFIG="$HOME/.agent-council-single.yml"
+```
+
+agent-council does not read `AGENT_COUNCIL_SINGLE_CONFIG` itself; the shell
+expands it when you run a proposed follow-up command.
+
 ### Stopping a run
 
 Ctrl-C (or SIGTERM, SIGHUP, or SIGQUIT) stops the run, keeping reports
@@ -1446,7 +1457,15 @@ agent-council-reports/
   also includes a `Substantive findings by severity` summary at the end of
   `Overall assessment` and a standalone
   `## Recommended further review: <VERDICT>` section (`NONE`,
-  `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`). When a custom
+  `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`). When the verdict is
+  `SINGLE-AGENT REVIEW` or `FULL AGENT COUNCIL REVIEW`, agent-council appends a
+  `Proposed command:` fenced shell block at the end of `*_findings.md` and
+  prints it on the console so you can copy and paste the follow-up run without
+  navigating the dated report directory tree: it uses the extracted
+  `recommended-next-prompt.md` path when present (falling back to the original
+  prompt path otherwise), appends `"$AGENT_COUNCIL_SINGLE_CONFIG"` for
+  `SINGLE-AGENT REVIEW`, and omits the config argument (or includes the run's
+  explicit config path) for `FULL AGENT COUNCIL REVIEW`. When a custom
   follow-up review prompt is warranted, the consolidator adds an optional
   `=== NEXT PROMPT ===` marker after `Agent performance`; that section is
   stripped from `*_meta.md`, written to `recommended-next-prompt.md` in the

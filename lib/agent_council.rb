@@ -72,6 +72,10 @@ module AgentCouncil
   # Shell-style arguments from the environment, inserted before ARGV.
   ENV_OPTS_VAR = 'AGENT_COUNCIL_OPTS'
 
+  # Shell variable referenced in proposed SINGLE-AGENT REVIEW follow-up
+  # commands (user-defined path to a single-agent config file).
+  ENV_SINGLE_CONFIG_VAR = 'AGENT_COUNCIL_SINGLE_CONFIG'
+
   # The explicit CONFIG_FILE argument if given, else ./agent-council.yml if
   # it exists, else ~/.agent-council.yml if it exists; nil when none apply.
   # Only the cwd is checked (no upward walk).
@@ -608,6 +612,109 @@ module AgentCouncil
     end
   end
 
+  # Parses the closing "## Recommended further review: <VERDICT>" heading in
+  # findings (outside fenced code blocks, as the last top-level #/## heading,
+  # ignoring per-agent #<digit> headings) and returns :none, :single, :full,
+  # or nil when absent or unrecognized.
+  module_function def recommended_review_verdict(findings)
+    last_heading = nil
+    each_unfenced_line(findings) do |line|
+      next unless line.match?(/\A {0,3}##?[ \t]+/)
+      next if line.match?(/\A {0,3}##?[ \t]+#\d+\b/)
+
+      last_heading = line.chomp
+    end
+    return nil unless last_heading
+
+    match = last_heading.match(
+      /\A {0,3}##[ \t]+Recommended further review:[ \t]*(.+?)(?:[ \t]+#+)?[ \t\r]*\z/i
+    )
+    return nil unless match
+
+    verdict = match[1].strip.gsub(/\A[`*_]+|[`*_.:;!]+\z/, '').strip.gsub(/\s+/, ' ').upcase
+    case verdict
+    when 'NONE' then :none
+    when 'SINGLE-AGENT REVIEW', 'SINGLE AGENT REVIEW' then :single
+    when 'FULL AGENT COUNCIL REVIEW' then :full
+    end
+  end
+
+  # Coerces a non-blank valid path String to UTF-8, or returns nil when value
+  # is missing, blank, contains a NUL byte, has invalid bytes, or cannot be
+  # encoded as UTF-8.
+  module_function def utf8_path(value)
+    return nil unless value.is_a?(String) && value.valid_encoding?
+
+    utf8 = value.encoding == ENCODING ? value : value.encode(ENCODING)
+    return nil if utf8.include?("\0") || utf8.strip.empty?
+
+    utf8
+  rescue EncodingError
+    nil
+  end
+
+  # Shell-escaped single-line argument, or nil if value is blank, not valid
+  # UTF-8, or contains ASCII control characters (e.g. newlines or terminal
+  # escapes) that would break a single-line copy-paste command or Markdown
+  # code fence.
+  module_function def shell_command_arg(value)
+    utf8 = utf8_path(value)
+    return nil unless utf8
+    return nil if utf8.match?(/[\x00-\x1f\x7f]/)
+
+    Shellwords.escape(utf8)
+  end
+
+  # Builds a copy-pasteable follow-up `agent-council` command for a
+  # SINGLE-AGENT REVIEW or FULL AGENT COUNCIL REVIEW verdict, or nil when no
+  # follow-up command applies (verdict is :none / nil, or prompt_path is
+  # missing/unsafe). For :single, appends "$AGENT_COUNCIL_SINGLE_CONFIG";
+  # for :full, appends full_config_path when given (omitting it when the
+  # default config applies).
+  module_function def proposed_next_command(verdict, prompt_path, full_config_path: nil)
+    prompt_arg = shell_command_arg(prompt_path)
+    return nil unless prompt_arg
+
+    case verdict
+    when :single
+      "agent-council #{prompt_arg} \"$#{ENV_SINGLE_CONFIG_VAR}\""
+    when :full
+      blank_config = full_config_path.nil? ||
+        (full_config_path.is_a?(String) && full_config_path.valid_encoding? &&
+          full_config_path.ascii_only? && full_config_path.strip.empty?)
+      if blank_config
+        "agent-council #{prompt_arg}"
+      else
+        config_arg = shell_command_arg(full_config_path)
+        return nil unless config_arg
+
+        "agent-council #{prompt_arg} #{config_arg}"
+      end
+    end
+  end
+
+  # For --consolidate: returns the config path to include in a FULL AGENT
+  # COUNCIL REVIEW proposed command, or nil when the default config
+  # (./agent-council.yml or ~/.agent-council.yml) applies. Older runs without
+  # config_source fall back to the run's own config copy.
+  module_function def consolidate_full_config_path(config_path, config_source)
+    default_config = resolve_config_path(nil)
+    source = utf8_path(config_source)
+    return nil if default_config && source == display_source_path(default_config)
+
+    if source
+      expanded =
+        begin
+          File.expand_path(source)
+        rescue ArgumentError
+          nil
+        end
+      return relative_path(expanded) if expanded && File.file?(expanded)
+    end
+
+    relative_path(config_path)
+  end
+
   # Walks text line by line, tracking top-level CommonMark fenced code blocks
   # (0-3 leading spaces, three or more backticks or tildes, closed by a fence
   # of the same character at least as long; a backtick fence's info string
@@ -652,13 +759,17 @@ module AgentCouncil
   # run_agent put before the model's text, which stays in the meta file;
   # labels: the analysts' full labels, for the findings file's legend; info:
   # lines (without bullets) identifying the run, for its top (a
-  # "Recommended next prompt:" line is appended automatically). Returns
-  # [findings_name, meta_name, next_prompt_name], or, if the report can't be
-  # split or the split files can't be written, [unsplit_or_original_name,
-  # nil, nil], with a warning. consolidator: its config entry, which names
-  # the split files.
+  # "Recommended next prompt:" line is appended automatically). When the
+  # findings end with a SINGLE-AGENT REVIEW or FULL AGENT COUNCIL REVIEW
+  # verdict and a prompt path is available (the extracted follow-up prompt,
+  # else prompt_path), a fenced `Proposed command:` block is appended at the
+  # end of the findings file. Returns [findings_name, meta_name,
+  # next_prompt_name, proposed_command], or, if the report can't be split or
+  # the split files can't be written, [unsplit_or_original_name, nil, nil,
+  # nil], with a warning. consolidator: its config entry, which names the
+  # split files.
   module_function def split_consolidated_report(run_dir, filename, file_prefix, consolidator, head, labels,
-    info = [], protected_names: [])
+    info = [], protected_names: [], prompt_path: nil, full_config_path: nil)
     written = []
     path = File.join(run_dir, filename)
     unsplit_name = consolidated_filename(file_prefix, consolidator)
@@ -691,17 +802,32 @@ module AgentCouncil
     end
     target_next_prompt_name = recommended_next_prompt_filename(protected_names)
     next_prompt_name = next_prompt ? target_next_prompt_name : nil
+    verdict = recommended_review_verdict(findings)
+    command_prompt_path =
+      if next_prompt_name
+        relative_path(File.join(run_dir, next_prompt_name))
+      elsif (safe_prompt = utf8_path(prompt_path))
+        relative_path(safe_prompt)
+      end
+    proposed_command = proposed_next_command(verdict, command_prompt_path,
+      full_config_path: full_config_path)
 
     findings_info = [*info, "Recommended next prompt: #{next_prompt_name || '[none]'}"]
     about = findings_info.map { |line| "- #{line}\n" }.join
     legend = labels.map { |label| "- #{label}" }.join("\n")
+    findings_body =
+      if proposed_command
+        "#{findings.rstrip}\n\nProposed command:\n\n```sh\n#{proposed_command}\n```\n"
+      else
+        findings
+      end
     # Recorded once the file exists, even if writing it then fails, so
     # cleanup removes a partial file; one that was already there (the
     # exclusive create raises) is not ours to remove.
     File.open(File.join(run_dir, findings_name), 'wx') do |file|
       written << findings_name
       file.write("# Consolidated Findings\n\n#{about}\nAgents consulted (agent number, harness, " \
-                 "provider, model):\n\n#{legend}\n\n#{findings}")
+                 "provider, model):\n\n#{legend}\n\n#{findings_body}")
     end
     # Stage the next prompt beside its target before touching meta, so a
     # disk-full write fails cleanly without clobbering any pre-existing prompt
@@ -731,7 +857,7 @@ module AgentCouncil
       atomic_write(path, content)
       raise
     end
-    [findings_name, filename, next_prompt_name]
+    [findings_name, filename, next_prompt_name, proposed_command]
   rescue => e
     # A failed split must not fail the consolidation, whose model call is
     # already paid for and whose report is intact. Without an unsplit name
@@ -745,20 +871,20 @@ module AgentCouncil
   end
 
   # Renames the report filename to unsplit_name, unless that is taken (then
-  # it stays as it is). Returns the name it ends up under and nil, nil, as
-  # split_consolidated_report does for an unsplit report.
+  # it stays as it is). Returns the name it ends up under and nil, nil, nil,
+  # as split_consolidated_report does for an unsplit report.
   module_function def keep_unsplit(run_dir, filename, unsplit_name)
     target = File.join(run_dir, unsplit_name)
     if File.exist?(target)
       warn "#{relative_path(target)} exists; leaving the report as #{filename}"
-      return [filename, nil, nil]
+      return [filename, nil, nil, nil]
     end
 
     File.rename(File.join(run_dir, filename), target)
-    [unsplit_name, nil, nil]
+    [unsplit_name, nil, nil, nil]
   rescue SystemCallError => e
     warn "Could not rename #{filename} to #{unsplit_name} (#{e.message}); leaving the report as #{filename}"
-    [filename, nil, nil]
+    [filename, nil, nil, nil]
   end
 
   # A valid, single-line UTF-8 project_root string, or nil when absent,
@@ -824,19 +950,22 @@ module AgentCouncil
 
   # Runs the configured consolidator model over a run's reports and writes
   # its report into the same run dir. Returns [label, ok, detail, usage,
-  # meta_name, warnings, next_prompt_name], as run_agent does with meta_name
-  # and next_prompt_name added: detail is the findings file's name when the
-  # report was split (see split_consolidated_report), meta_name the meta
-  # file's (nil when unsplit or failed), and next_prompt_name the extracted
-  # follow-up prompt file's (nil when absent, unsplit, or failed); never
-  # raises.
+  # meta_name, warnings, next_prompt_name, proposed_command], as run_agent
+  # does with meta_name, next_prompt_name, and proposed_command added: detail
+  # is the findings file's name when the report was split (see
+  # split_consolidated_report), meta_name the meta file's (nil when unsplit
+  # or failed), next_prompt_name the extracted follow-up prompt file's (nil
+  # when absent, unsplit, or failed), and proposed_command the copy-pasteable
+  # follow-up command (nil when no follow-up review applies, unsplit, or
+  # failed); never raises.
   # analyst_runs: the run's run.json analyst entries, for the sources
   # table's durations and usage. failures: as for consolidation_prompt.
   # pool: as for run_agent. on_command: as for run_agent; pre-spawn
   # failures emit a null-argv error entry so commands.json['consolidations']
   # stays aligned with run.json['consolidations'].
   module_function def run_consolidation(consolidator, original_prompt, run_dir, file_prefix,
-    meta: {}, prompt_path: nil, failures: [], analyst_runs: [], pool: nil, on_command: nil)
+    meta: {}, prompt_path: nil, full_config_path: nil, failures: [], analyst_runs: [], pool: nil,
+    on_command: nil)
     command_reported = false
     consolidated_at = nil
     report_cmd = ->(entry) do
@@ -846,14 +975,14 @@ module AgentCouncil
     if (error = entry_error(consolidator))
       detail = "config entry #{error}"
       report_cmd.call(command_entry(consolidator, nil, nil, error: detail))
-      return ['consolidator', false, detail, nil, nil, [], nil]
+      return ['consolidator', false, detail, nil, nil, [], nil, nil]
     end
 
     reports = collect_reports(File.join(run_dir, REVIEWS_DIR_NAME))
     if reports.empty?
       detail = "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}"
       report_cmd.call(command_entry(consolidator, nil, nil, error: detail))
-      return [agent_descriptor(consolidator), false, detail, nil, nil, [], nil]
+      return [agent_descriptor(consolidator), false, detail, nil, nil, [], nil, nil]
     end
 
     prompt = consolidation_prompt(original_prompt, reports, failures)
@@ -892,17 +1021,18 @@ module AgentCouncil
         ("Consolidator warnings: #{plain_line(warnings.join('; '))}" unless warnings.empty?)].compact
       protected_names = [meta['prompt_file'], meta['config_file'],
         File.basename(ANALYST_FORMAT_PATH), RUN_FILENAME, COMMANDS_FILENAME].compact
-      detail, meta_name, next_prompt_name = split_consolidated_report(run_dir, detail, file_prefix,
-        consolidator, head, labels, info, protected_names: protected_names)
+      detail, meta_name, next_prompt_name, proposed_command = split_consolidated_report(run_dir, detail,
+        file_prefix, consolidator, head, labels, info,
+        protected_names: protected_names, prompt_path: prompt_path, full_config_path: full_config_path)
     end
-    [label, ok, detail, usage, meta_name, warnings, next_prompt_name]
+    [label, ok, detail, usage, meta_name, warnings, next_prompt_name, proposed_command]
   rescue => e
     detail = failure_reason("#{e.class}: #{e.message}")
     unless command_reported
       report_cmd.call(command_entry(consolidator, nil, nil,
         consolidated_at: consolidated_at, error: detail))
     end
-    [agent_descriptor(consolidator), false, detail, nil, nil, [], nil]
+    [agent_descriptor(consolidator), false, detail, nil, nil, [], nil, nil]
   end
 
   module_function def relative_path(path)
@@ -1468,6 +1598,12 @@ module AgentCouncil
       env_value = env_options_value(env).to_s
       opts.separator "  Currently set to: #{env_value.inspect}" unless env_value.strip.empty?
       opts.separator ''
+      opts.separator "  #{ENV_SINGLE_CONFIG_VAR} is referenced in proposed SINGLE-AGENT REVIEW"
+      opts.separator '  follow-up commands; point it at your single-agent config file.'
+      opts.separator "  Example: export #{ENV_SINGLE_CONFIG_VAR}=\"$HOME/.agent-council-single.yml\""
+      single_val = String.new(env[ENV_SINGLE_CONFIG_VAR].to_s, encoding: ENCODING).scrub
+      opts.separator "  Currently set to: #{single_val.inspect}" unless single_val.strip.empty?
+      opts.separator ''
       opts.separator 'Examples:'
       opts.separator '  agent-council my-analysis-prompt.md'
       opts.separator '  agent-council my-analysis-prompt.md other-config.yml'
@@ -1545,6 +1681,10 @@ module AgentCouncil
     end
     abort "Prompt file not found: #{prompt_path}" unless File.file?(prompt_path)
 
+    if argv[1] && argv[1].valid_encoding? && argv[1].ascii_only? && argv[1].strip.empty?
+      abort 'Config file argument is empty ' \
+        "(if you used \"$#{ENV_SINGLE_CONFIG_VAR}\", export it to your single-agent config path)"
+    end
     config_path = resolve_config_path(argv[1])
     unless config_path
       abort <<~MESSAGE
@@ -1712,9 +1852,10 @@ module AgentCouncil
         [label, failure_with_warnings(detail, warnings)]
       end
       current_command_recorder = record_consolidation_command
+      full_config_path = argv[1] ? relative_path(config_path) : nil
       entry = run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
-        meta: report_meta, prompt_path: prompt_path, failures: failures, analyst_runs: analyst_runs,
-        on_command: record_consolidation_command)
+        meta: report_meta, prompt_path: prompt_path, full_config_path: full_config_path,
+        failures: failures, analyst_runs: analyst_runs, on_command: record_consolidation_command)
       write_run_file(run_dir, analyst_runs, [entry])
       puts_consolidation_status(entry['ok'])
     end
@@ -1811,9 +1952,10 @@ module AgentCouncil
     record_consolidation_command = consolidation_command_recorder(run_dir)
     pool = WorkerPool.new(grace: INTERRUPT_GRACE_SECONDS)
     pool.trap_signals
+    full_config_path = consolidate_full_config_path(config_path, meta['config_source'])
     entry = run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
-      meta: meta, prompt_path: relative_path(prompt_path), failures: failures,
-      analyst_runs: analysts || [], on_command: record_consolidation_command)
+      meta: meta, prompt_path: relative_path(prompt_path), full_config_path: full_config_path,
+      failures: failures, analyst_runs: analysts || [], on_command: record_consolidation_command)
     # Added to the run's run.json. Without one (deleted, or unreadable),
     # none is written: a total covering only this consolidation would
     # pass for the run's.
@@ -1890,13 +2032,14 @@ module AgentCouncil
           **options)
       end
     end
-    (label, ok, detail, usage, meta_name, warnings, next_prompt_name), elapsed =
+    (label, ok, detail, usage, meta_name, warnings, next_prompt_name, proposed_command), elapsed =
       pool.collect(on_spawn: method(:puts_spawned), on_command: on_command).first
     puts format_result_table([[label, ok, detail, elapsed, usage]])
     puts warning_lines(warnings)
     if ok && next_prompt_name
       puts "  Recommended next prompt: #{relative_path(File.join(run_dir, next_prompt_name))}"
     end
+    puts "  Proposed command:\n#{proposed_command}" if ok && proposed_command
     run_entry(consolidator, ok, detail, elapsed, usage, meta_report: meta_name,
       recommended_next_prompt: next_prompt_name, warnings: warnings)
   end

@@ -1143,8 +1143,8 @@ marker after `Agent performance`; the splitter strips it from the meta file,
 stages it and renames it into place only after the meta file succeeds (so a
 failed split never clobbers a pre-existing prompt file), writes it to
 `recommended-next-prompt.md` in the run dir, prints its path on the console,
-and records `recommended_next_prompt` in `run.json`. That file reflects the
-latest split consolidation (overwritten when a later split `--consolidate`
+and records `recommended_next_prompt` in `run.json`. The prompt file reflects
+the latest split consolidation (overwritten when a later split `--consolidate`
 extracts a prompt, or removed when it has no `=== NEXT PROMPT ===` marker; a
 malformed marker or unsplit report leaves any existing prompt file intact); if
 the name matches a protected run file (the prompt or config copy,
@@ -1153,7 +1153,14 @@ falls back to `recommended-next-prompt-2.md` (`-3.md`, ...). A malformed
 `=== NEXT PROMPT ===` section (repeated, indented too far, fenced, before
 `=== META ===`, not in the `Agent performance` section (e.g. another `#`/`##`
 heading intervenes), or missing text) warns without aborting the
-findings/meta split. The consolidator's report is
+findings/meta split. When the closing
+`## Recommended further review: <VERDICT>` heading is `SINGLE-AGENT REVIEW` or
+`FULL AGENT COUNCIL REVIEW`, the splitter also appends a fenced
+`Proposed command:` block to `*_findings.md` and prints the command on the
+console, using the extracted prompt's path (or falling back to the original
+prompt path) with `"$AGENT_COUNCIL_SINGLE_CONFIG"` for single-agent reviews or
+the run's explicit config (omitted when using the default config) for full
+council reviews. The consolidator's report is
 first written under the meta file's name, which, being created exclusively,
 keeps the configuration taken against a concurrent consolidation, and then
 rewritten in place; a report that can't be split is renamed to the unsuffixed
