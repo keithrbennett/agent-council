@@ -9,7 +9,8 @@ require 'spec_helper'
 module DocumentationLinks
   PROJECT_ROOT = File.expand_path('..', __dir__)
   ENSEMBLE_RESULT = 'examples/results/recommend-model-ensemble-code-review.md'
-  # Tracked Markdown deliberately kept out of the gem (spec/ is never packaged).
+  # Tracked Markdown deliberately kept out of the gem (spec/ and dev/ are never packaged).
+  UNPACKAGED_DIRS = %r{\A(?:spec|dev)/}
   UNPACKAGED = [
     'REVIEW_NOTES.md', 'CONTRIBUTING.md', 'RELEASING.md', 'AGENTS.md', 'CLAUDE.md', ENSEMBLE_RESULT
   ].freeze
@@ -41,7 +42,7 @@ RSpec.describe 'packaged documentation links' do
   # checks below can't, since they scan only files already packaged.
   it 'packages every tracked Markdown file not listed as deliberately unpackaged' do
     tracked = Dir.chdir(DocumentationLinks::PROJECT_ROOT) { `git ls-files -z -- '*.md'` }
-      .split("\x0").grep_v(%r{\Aspec/})
+      .split("\x0").grep_v(DocumentationLinks::UNPACKAGED_DIRS)
     expect(tracked - DocumentationLinks::UNPACKAGED - DocumentationLinks::PACKAGED).to be_empty
   end
 
@@ -55,6 +56,7 @@ RSpec.describe 'packaged documentation links' do
 
   it 'does not package the files listed as deliberately unpackaged' do
     expect(DocumentationLinks::UNPACKAGED & DocumentationLinks::PACKAGED).to be_empty
+    expect(DocumentationLinks::PACKAGED.grep(DocumentationLinks::UNPACKAGED_DIRS)).to be_empty
   end
 
   DocumentationLinks::PACKAGED.grep(/\.md\z/).each do |doc|
