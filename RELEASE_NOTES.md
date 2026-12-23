@@ -2,31 +2,51 @@
 
 ## Unreleased
 
-- **Runs record harness launch commands in `commands.json`, and the shared
-  scaffolding lives in `scaffold.md`.** Each run directory now includes a
-  machine-readable `commands.json` capturing the constructed `argv` and
-  harness-added `env` overrides (never ambient `ENV` secrets) for every analyst
-  and consolidation, written as agents launch (with a Ctrl-C drain) and
-  appended on `--consolidate` when valid (warning without modifying missing,
-  unreadable, or invalid files). To keep commands compact, the read-only
-  scaffolding was extracted to `lib/agent_council/templates/scaffold.md` and
-  passed by path to Claude Code (`--append-system-prompt-file`), pi
-  (`--append-system-prompt`), OhMyPi (`--append-system-prompt`), and OpenCode
-  (`OPENCODE_CONFIG_CONTENT` `instructions`). Reserved run-dir names
-  (`reviews`, `run.json`, `commands.json`) are now rejected case-insensitively
-  at startup.
-- **Consolidated reports can recommend follow-up reviews and extract a
-  ready-to-run next prompt.** For code, commit, PR, and documentation reviews,
-  the consolidation template now includes a standalone
-  `## Recommended further review: <VERDICT>` section (`NONE`,
-  `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`) at the end of
-  `*_findings.md`, and an optional `=== NEXT PROMPT ===` section after
-  `## Agent performance`. When a custom follow-up prompt is extracted, it is
-  written to `recommended-next-prompt.md` in the run dir (with `-2.md`,
-  `-3.md`, ... fallback if a protected run file already has that name), printed
-  on the console, and recorded as `recommended_next_prompt` in `run.json`.
-  Every split `*_findings.md` header now includes a deterministic
-  `- Recommended next prompt:` line naming the file or `[none]`.
+- **Consolidated reports can summarize finding severity, recommend follow-up
+  reviews, and extract a ready-to-run next prompt.**
+  - For code, commit, PR, and documentation reviews, `## Overall assessment`
+    now ends with a `- **Substantive findings by severity:**` breakdown
+    (excluding false alarms and minor nits), and `*_findings.md` ends with a
+    standalone `## Recommended further review: <VERDICT>` section (`NONE`,
+    `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`).
+  - When a focused custom follow-up prompt is warranted, the consolidator adds
+    an optional `=== NEXT PROMPT ===` section after `## Agent performance`.
+    The splitter strips it from `*_meta.md`, writes it to
+    `recommended-next-prompt.md` in the run dir (falling back to `-2.md`,
+    `-3.md`, ... if a protected run file — such as a reused prompt — already
+    has that name), prints its path on the console, and records it as
+    `recommended_next_prompt` in `run.json`.
+  - Every split `*_findings.md` header now includes a
+    `- Recommended next prompt:` line naming the file or `[none]`. A later
+    split `--consolidate` overwrites `recommended-next-prompt.md` or removes
+    a stale one when no marker is present (leaving an existing file intact on
+    a malformed marker or unsplit report, while `run.json` preserves earlier
+    entries). A malformed `=== NEXT PROMPT ===` marker warns and leaves the
+    section in place without aborting the findings/meta split.
+- **Runs record harness launch commands in `commands.json`.**
+  - Each run directory now includes a machine-readable `commands.json`
+    capturing the constructed `argv` and the `env` overrides agent-council
+    sets (`TMPDIR` plus any harness-specific variables, never ambient `ENV`
+    secrets) for every analyst (`analysts`, ordered by `agent_index`) and
+    consolidation (`consolidations`, aligned 1-to-1 with `run.json`, carrying
+    `consolidated_at`, or `argv: null`, `env: null`, and `error` on pre-spawn
+    failures).
+  - Entries are written as agents launch (with a Ctrl-C drain so already-built
+    commands flush before shutdown) and appended on `--consolidate` when valid
+    (warning up front without creating or modifying missing, unreadable, or
+    invalid files).
+  - Recorded paths are verbatim (so `scaffold.md` can include your home
+    directory, and ephemeral scratch paths are deleted when each agent exits).
+- **Shared read-only scaffolding moved to `scaffold.md` and passed by path
+  where supported.** To keep launch commands compact, the read-only
+  scaffolding was extracted to `lib/agent_council/templates/scaffold.md`
+  (shipped in the gem) and passed by file path to Claude Code
+  (`--append-system-prompt-file`, verified with `2.1.354`; earlier versions
+  lacking that flag won't work), pi (`--append-system-prompt`, verified with
+  `1.8.0`), OhMyPi (`--append-system-prompt`, verified with `19.4.4`), and
+  OpenCode (`OPENCODE_CONFIG_CONTENT` `instructions`, replacing its per-agent
+  scratch copy; verified with `1.19.6`). Other harnesses still receive the
+  scaffolding inline or prepended as before.
 - **Reports record the project root directory.** Analyst and consolidated
   reports now include `project_root` (the working directory being analyzed,
   with `~` for the home directory) in their YAML front matter and metadata
@@ -34,6 +54,17 @@
   `- Project Root:` line at the top. `--consolidate` carries `project_root`
   forward from the run's analyst reports, omitting it for older runs that
   lack the field.
+- **Reserved run-dir filenames are rejected case-insensitively at startup.**
+  Prompt and config files whose basename matches `reviews`, `run.json`, or
+  `commands.json` (matched case-insensitively) are now rejected before a run
+  starts, preventing copied inputs from colliding with run-dir outputs
+  (`reviews` was previously rejected case-sensitively).
+- **The review-latest-commit sample prompt focuses on substantive issues.**
+  `examples/prompts/review-latest-commit-prompt.md` now instructs reviewers to
+  focus on substantive issues (skipping contrived internal-API edge cases,
+  language/stdlib pedantry, and micro-style nits) and not to flag helpers
+  explicitly noted as preparation for an upcoming step in a staged series as
+  dead code.
 - **Running `agent-council` with no prompt file prints the logo too.** The
   help text it prints is now the same as `--help`'s. Other usage errors
   still print the help text without the logo.
@@ -173,7 +204,7 @@
   tools (even if `COPILOT_ALLOW_ALL=true` is set); MCP and URL
   permissions stay governed by `copilot`'s config, and refused tool
   calls (`tool.execution_complete` with `error.code == "denied"`)
-  surface as warnings with their target command or path. 
+  surface as warnings with their target command or path.
   Because `copilot`'s JSONL stream omits input/cache token
   counts and USD cost, `CopilotHarness.usage` returns `nil`; like `agy`,
   `copilot` has no ephemeral flag and saves session state under

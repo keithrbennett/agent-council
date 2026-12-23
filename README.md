@@ -35,7 +35,10 @@ claims against the project where it can, and writes two reports:
 - **The consolidated findings report**, better than any single agent's:
   - consensus findings;
   - unique findings;
-  - contradictions.
+  - contradictions;
+  - for code, commit, PR, and documentation reviews: finding counts by
+    severity, a follow-up review recommendation, and (when warranted) an
+    extracted next-review prompt.
 - **A companion meta report**, on each agent:
   - its statistics: duration, token counts, and estimated cost;
   - how deeply it researched: did it read the code, run commands,
@@ -222,8 +225,10 @@ in detail.
 Each model's answer is saved as a Markdown file under
 `agent-council-reports/<yyyy-mm-dd>/<hh-mm-ss>/reviews/`, and the consolidated
 report is written to the run directory itself, split into a `*_findings.md` file
-(findings, contradictions, and overall assessment, with no front matter or
-orchestration tables, so it can be pasted into an AI chat as is) and a
+(findings, contradictions, overall assessment, and — for code, commit, PR, and
+documentation reviews — a severity summary and follow-up review recommendation,
+with no front matter or orchestration tables, so it can be pasted into an AI
+chat as is) and a
 `*_meta.md` file (front matter, tables, agents consulted, and agent
 performance), or a single `_consolidated_...md` file if the model's report
 couldn't be split; see [What you get](#what-you-get). To add more models or
@@ -1183,6 +1188,13 @@ if the consolidation succeeded.
   and the earlier one the report you renamed or deleted.
   Reports from different model configurations have different names and sit
   side by side, so you can compare their syntheses.
+- **Run metadata and extracted follow-up prompt are updated.** When
+  `commands.json` is present and valid, `--consolidate` appends the new
+  consolidation's launch command (warning without modifying a missing,
+  unreadable, or invalid file). When the report splits,
+  `recommended-next-prompt.md` is overwritten with any newly extracted
+  follow-up prompt or removed if none was emitted; see
+  [What you get](#what-you-get).
 - **The run needs at least one analyst report written by
   agent-council**: the prompt and config copies are found through the
   reports' front matter (`prompt_file` and `config_file`, with
@@ -1272,7 +1284,7 @@ agent-council-reports/
       analyst_format.md    # report-format addendum copy
       consolidated.yml     # config copy
       run.json             # every agent's outcome, duration, and token usage
-      commands.json        # constructed argv and harness env overrides per agent
+      commands.json        # constructed argv and agent-council env overrides
       reviews/             # analyst reports
         2026-09-02-16-21-43_codebase-review_01_pi_opencode-go_glm-5.3.md
         2026-09-02-16-21-43_codebase-review_02_pi_opencode-go_kimi-k3.md
@@ -1387,19 +1399,19 @@ agent-council-reports/
   not by filename parsing, so `.md` files in `reviews/` without
   `provider` and `model` front matter are ignored.
 - The run dir's **`commands.json`** records the constructed launch command
-  (`argv` array) and harness-specific environment overrides (`env` hash —
-  only the variables `agent-council` sets, never ambient `ENV` secrets) for
-  every analyst and consolidation, in `analysts` (ordered by `agent_index`)
-  and `consolidations` (aligned 1-to-1 with `run.json`'s entries, carrying
-  the consolidated report's `consolidated_at` timestamp, or `argv: null`,
-  `env: null`, and `error` if an agent or consolidation failed before
-  launching a process). It is written as agents launch (so it can be inspected
-  while a run is in progress and after Ctrl-C) and updated on `--consolidate`;
-  a `--consolidate` on a run dir whose `commands.json` is missing, unreadable,
-  or malformed warns up front and leaves it untouched. Note that
-  `commands.json` is a launch record rather than a standalone replay script:
-  `argv` paths are verbatim (so the shipped `scaffold.md` path can contain
-  your home directory, and ephemeral scratch paths like `TMPDIR`,
+  (`argv` array) and the environment overrides `agent-council` sets (`env`
+  hash: `TMPDIR` plus any harness-specific variables, never ambient `ENV`
+  secrets) for every analyst and consolidation, in `analysts` (ordered by
+  `agent_index`) and `consolidations` (aligned 1-to-1 with `run.json`'s
+  entries, carrying the consolidated report's `consolidated_at` timestamp, or
+  `argv: null`, `env: null`, and `error` if an agent or consolidation failed
+  before launching a process). It is written as agents launch (so it can be
+  inspected while a run is in progress and after Ctrl-C) and updated on
+  `--consolidate`; a `--consolidate` on a run dir whose `commands.json` is
+  missing, unreadable, or malformed warns up front and leaves it untouched.
+  Note that `commands.json` is a launch record rather than a standalone replay
+  script: `argv` paths are verbatim (so the shipped `scaffold.md` path can
+  contain your home directory, and ephemeral scratch paths like `TMPDIR`,
   `OPENCODE_DB`, and Muse's `--prompt-file` are removed when each agent
   exits), Codex still includes its inline scaffolding string in `argv`, and
   stdin/prompt-file harnesses (`agy`, `copilot`, `cursor`, `muse`) receive the
@@ -1421,18 +1433,23 @@ agent-council-reports/
   prompt file, the consolidator and time, any warnings about the consolidator,
   and a `Recommended next prompt:` line giving either the extracted prompt's
   filename or `[none]`), and a legend of the agents (number, harness, provider,
-  model). When a custom follow-up review prompt is warranted, the consolidator
-  adds an optional `=== NEXT PROMPT ===` marker after `Agent performance`; that
-  section is stripped from `*_meta.md`, written to `recommended-next-prompt.md`
-  in the run dir, and printed on the console. That file reflects the latest
-  split consolidation: when the report splits, a later `--consolidate`
+  model). For code, commit, PR, and documentation reviews, `*_findings.md`
+  also includes a `Substantive findings by severity` summary at the end of
+  `Overall assessment` and a standalone
+  `## Recommended further review: <VERDICT>` section (`NONE`,
+  `SINGLE-AGENT REVIEW`, or `FULL AGENT COUNCIL REVIEW`). When a custom
+  follow-up review prompt is warranted, the consolidator adds an optional
+  `=== NEXT PROMPT ===` marker after `Agent performance`; that section is
+  stripped from `*_meta.md`, written to `recommended-next-prompt.md` in the
+  run dir, and its path is printed on the console. That file reflects the
+  latest split consolidation: when the report splits, a later `--consolidate`
   overwrites it if a prompt is extracted or removes a stale one if no
   `=== NEXT PROMPT ===` marker is present (leaving any existing file intact if
   the marker is malformed or the report cannot be split, while `run.json` keeps
   earlier entries' historical values). If `recommended-next-prompt.md` matches
-  a protected run file (the prompt or config copy, `analyst_format.md`, or
-  `run.json`, matched case-insensitively), the splitter uses
-  `recommended-next-prompt-2.md` (`-3.md`, ...) instead. A malformed
+  a protected run file (the prompt or config copy, `analyst_format.md`,
+  `run.json`, or `commands.json`, matched case-insensitively), the splitter
+  uses `recommended-next-prompt-2.md` (`-3.md`, ...) instead. A malformed
   `=== NEXT PROMPT ===` marker (repeated, indented too far, inside a code
   fence, before `=== META ===`, not in the `Agent performance` section (e.g.
   another `#`/`##` heading intervenes), or missing text) warns and leaves the
