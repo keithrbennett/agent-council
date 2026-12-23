@@ -49,6 +49,7 @@ Where a sample prompt exists, it's linked; the samples are in
   asks for project names).
 - Release readiness: "Is this ready to publish?", "What would stop
   someone else from using this?"
+  ([`release-review-prompt.md`](examples/prompts/release-review-prompt.md)).
 - Open-ended "what are we missing?" questions, where each model's blind
   spots differ.
 - Migration and upgrade planning, and what will break.

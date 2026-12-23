@@ -1019,6 +1019,12 @@ agent-council \
   against the code for accuracy, completeness, consistency, first-run
   usability, and clarity (including duplication);
   run it from the repository whose docs you want reviewed.
+- `examples/prompts/release-review-prompt.md` — a pre-release readiness
+  review: checks release notes, version numbering, documentation, packaging
+  manifests, and working-tree state against the changes since the previous
+  tag, returning a prioritized checklist and the remaining release steps.
+  Works before or after a version bump; run it from the repository being
+  released.
 - `examples/prompts/test-coverage-analysis-prompt.md` — a line-coverage
   analysis organized by the logical parts of the system, with gaps ranked by
   risk and a ready-to-use prompt for each recommended fix. It reads

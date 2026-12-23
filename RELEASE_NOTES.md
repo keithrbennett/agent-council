@@ -59,6 +59,12 @@
   `commands.json` (matched case-insensitively) are now rejected before a run
   starts, preventing copied inputs from colliding with run-dir outputs
   (`reviews` was previously rejected case-sensitively).
+- **New pre-release readiness sample prompt
+  (`examples/prompts/release-review-prompt.md`).** Reviews a repository's
+  release state before or after a version bump — comparing changes since the
+  previous tag against release notes, version numbering, docs, CLI help,
+  packaging manifests, and working-tree files — and outputs a prioritized
+  checklist plus the remaining release steps.
 - **The review-latest-commit sample prompt focuses on substantive issues.**
   `examples/prompts/review-latest-commit-prompt.md` now instructs reviewers to
   focus on substantive issues (skipping contrived internal-API edge cases,
