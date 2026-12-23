@@ -46,7 +46,7 @@ module AgentCouncil
           '--tools', TOOLS,
           '--provider', provider,
           '--model', model,
-          '--append-system-prompt', Harnesses.scaffold_text
+          '--append-system-prompt', Harnesses::SCAFFOLD_PATH
         ]
       end
 

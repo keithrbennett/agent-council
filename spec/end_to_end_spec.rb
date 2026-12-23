@@ -686,7 +686,6 @@ RSpec.describe 'agent-council end to end' do
       for arg in "$@"; do [ "$prev" = --model ] && model=${arg#*/}; prev=$arg; done
       printf '%s\\n' "$@" >"#{bin_dir}/opencode_argv_$model"
       env | grep '^OPENCODE_' >"#{bin_dir}/opencode_env_$model"
-      cat "$TMPDIR/#{AgentCouncil::Harnesses::OpenCodeHarness::SCAFFOLD_FILE}" >"#{bin_dir}/opencode_scaffold_$model"
       cat >"#{bin_dir}/opencode_prompt_$model"
       case $model in
         split) echo '#{stream.call(split_answer)}' ;;
@@ -711,7 +710,10 @@ RSpec.describe 'agent-council end to end' do
       env = File.read(File.join(bin_dir, "opencode_env_#{model}"))
       expect(env).to include('OPENCODE_DB=', 'OPENCODE_CONFIG_CONTENT=')
       expect(env).to include('OPENCODE_PERMISSION={"bash":"deny"}')
-      expect(File.read(File.join(bin_dir, "opencode_scaffold_#{model}")))
+      cfg_line = env.lines(chomp: true).find { |line| line.start_with?('OPENCODE_CONFIG_CONTENT=') }
+      cfg = JSON.parse(cfg_line.delete_prefix('OPENCODE_CONFIG_CONTENT='))
+      expect(cfg['instructions']).to eq([AgentCouncil::Harnesses::SCAFFOLD_PATH])
+      expect(File.read(cfg['instructions'].first, encoding: 'UTF-8'))
         .to eq(AgentCouncil::Harnesses.scaffold_text)
     end
     expect(File.read(File.join(bin_dir, 'opencode_prompt_m1'))).to include('Question?')
@@ -824,7 +826,7 @@ RSpec.describe 'agent-council end to end' do
       expect(argv).to include('-p', '--allow-home', '--no-session', '--no-title', '--no-lsp', '--no-pty')
       expect(argv.each_cons(2)).to include(['--mode', 'json'], ['--model', "openai-codex/#{model}"],
         ['--tools', AgentCouncil::Harnesses::OmpHarness::TOOLS],
-        ['--append-system-prompt', AgentCouncil::Harnesses.scaffold_text])
+        ['--append-system-prompt', AgentCouncil::Harnesses::SCAFFOLD_PATH])
     end
     expect(File.read(File.join(bin_dir, 'omp_stdin_m1'))).to include('Question?')
     fields, body = AgentCouncil.parse_front_matter(File.read(reports('reviews/*_omp_*').first))
@@ -1214,6 +1216,47 @@ RSpec.describe 'agent-council end to end' do
       expect(reports('*consolidated*.md').size).to eq(1)
     end
 
+    it 'appends to commands.json (preserving extra keys), or warns and skips on missing/bad files' do
+      run_dir = finished_run('done')
+      cmd_path = File.join(work_dir, run_dir, 'commands.json')
+      initial = JSON.parse(File.read(cmd_path))
+      expect(initial['analysts'].size).to eq(2)
+      expect(initial['consolidations']).to eq([])
+      File.write(cmd_path, "#{JSON.pretty_generate(initial.merge('custom_note' => 'keep'))}\n")
+
+      expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+      updated = JSON.parse(File.read(cmd_path))
+      expect(updated['custom_note']).to eq('keep')
+      expect(updated['consolidations'].size).to eq(1)
+      expect(updated['consolidations'].first['argv']).to eq(
+        AgentCouncil::Harnesses::PiHarness.argv('done', 'c')
+      )
+      meta_fields, = AgentCouncil.parse_front_matter(File.read(reports('*consolidated*.md').first))
+      expect(updated['consolidations'].first['consolidated_at'])
+        .to eq(AgentCouncil.iso_timestamp(meta_fields['consolidated_at']))
+
+      # Malformed or wrong-entry-shape commands.json is warned up front and left byte-unchanged.
+      [
+        "{not valid json\n",
+        "{\"analysts\": [\"bad\"], \"consolidations\": []}\n",
+        "{\"analysts\": [{\"agent_index\": \"1\"}], \"consolidations\": []}\n",
+      ].each do |bad|
+        File.delete(*reports('*consolidated*.md'))
+        File.write(cmd_path, bad)
+        expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+        expect(err).to include("Invalid #{File.join(run_dir, 'commands.json')}")
+        expect(File.read(cmd_path)).to eq(bad)
+      end
+
+      # Missing commands.json is warned up front and not created.
+      File.delete(*reports('*consolidated*.md'))
+      File.delete(cmd_path)
+      expect(run_council(args: ['--consolidate', run_dir]).exitstatus).to eq(0), output_report
+      expect(err).to include("No commands.json in #{run_dir}, " \
+        "so this consolidation won't be recorded in one")
+      expect(File).not_to exist(cmd_path)
+    end
+
     it 'consolidates a run dir that has been moved' do
       run_dir = finished_run('done')
       moved = File.join(tmp_root, 'moved-run')
@@ -1360,6 +1403,43 @@ RSpec.describe 'agent-council end to end' do
     expect(reports('reviews/*.md').size).to eq(1)
     expect(leftover_scratch_dirs).to be_empty
     expect_agents_terminated(3)
+    commands = JSON.parse(File.read(reports('commands.json').first))
+    expect(commands['analysts'].map { |entry| entry['agent_index'] }).to eq([1, 2, 3, 4])
+    expect(reports('commands.json.*.tmp')).to be_empty
+  end
+
+  it 'writes commands.json for analysts (including failures) and consolidators without leaking env secrets' do
+    write_config(%w[done fails], consolidator: 'split')
+
+    status = run_council(env: { 'SUPER_SECRET_API_KEY' => 'do-not-record' })
+
+    expect(status.exitstatus).to eq(1), output_report
+    commands = JSON.parse(File.read(reports('commands.json').first))
+    expect(commands['analysts'].map { |e| e.values_at('agent_index', 'harness', 'provider', 'model') })
+      .to eq([[1, 'pi', 'done', 'm1'], [2, 'pi', 'fails', 'm2']])
+    commands['analysts'].each do |entry|
+      expect(entry['argv']).to eq(AgentCouncil::Harnesses::PiHarness.argv(entry['provider'], entry['model']))
+      expect(entry['env'].keys).to eq(['TMPDIR'])
+      expect(entry['env']).not_to have_key('SUPER_SECRET_API_KEY')
+    end
+    expect(commands['consolidations'].size).to eq(1)
+    consol = commands['consolidations'].first
+    expect(consol['argv']).to eq(AgentCouncil::Harnesses::PiHarness.argv('split', 'c'))
+    meta_fields, = AgentCouncil.parse_front_matter(File.read(reports('*_meta.md').first))
+    expect(consol['consolidated_at']).to eq(AgentCouncil.iso_timestamp(meta_fields['consolidated_at']))
+  end
+
+  it 'keeps commands.json consolidations aligned with run.json when all analysts fail' do
+    write_config(%w[fails], consolidator: 'done')
+
+    status = run_council
+
+    expect(status.exitstatus).to eq(1), output_report
+    run = JSON.parse(File.read(reports('run.json').first))
+    commands = JSON.parse(File.read(reports('commands.json').first))
+    expect(commands['consolidations'].size).to eq(run['consolidations'].size)
+    expect(commands['consolidations'].first.values_at('argv', 'env')).to eq([nil, nil])
+    expect(commands['consolidations'].first['error']).to include('no reports found')
   end
 
   it 'stops quietly on Ctrl-C during consolidation' do

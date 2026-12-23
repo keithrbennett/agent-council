@@ -54,8 +54,9 @@ module AgentCouncil
     def initialize(grace:)
       @grace = grace
       @threads = []
-      # As they happen: [:spawned, tag, pid] when an agent is spawned
-      # (see #capture3) and [:finished, index] when a thread finishes.
+      # As they happen: [:command, entry] when an agent constructs its
+      # launch command, [:spawned, tag, pid] when an agent is spawned
+      # (see #capture3), and [:finished, index] when a thread finishes.
       @events = Queue.new
       @uncollected = 0 # threads not yet #collect'ed
       @children = {} # agent pids (each also its process group id)
@@ -102,21 +103,46 @@ module AgentCouncil
       end
     end
 
+    # Queues a command entry for #collect's on_command callback (or
+    # #drain_commands on Interrupt), so the main thread records it in
+    # commands.json without worker threads touching the file.
+    def report_command(entry)
+      @events << [:command, entry]
+    end
+
+    # Yields any :command events already queued (non-blocking), dropping
+    # other queued events; called on the main thread from rescue Interrupt
+    # so already-built commands are flushed before shutdown.
+    def drain_commands
+      loop do
+        kind, *args = @events.pop(true)
+        yield(*args) if kind == :command && block_given?
+      end
+    rescue ThreadError # queue empty
+      nil
+    end
+
     # Waits for the threads started since the last call, yielding each
     # one's value as it finishes. Returns their values in start order.
     # Re-raises if a worker raised. on_spawn: called with the tag and pid
     # of each agent the threads spawn (see #capture3), as it's spawned.
-    def collect(on_spawn: nil)
+    # on_command: called with each command entry queued via #report_command.
+    def collect(on_spawn: nil, on_command: nil)
       count = @uncollected
       @uncollected = 0
       finished = []
       while finished.size < count
         kind, *args = @events.pop
-        if kind == :spawned
+        case kind
+        when :spawned
           on_spawn&.call(*args)
-        else
+        when :command
+          on_command&.call(*args)
+        when :finished
           index = args.first
           finished << [index, @threads[index].value.tap { |value| yield value if block_given? }]
+        else
+          raise "unexpected worker pool event: #{kind.inspect}"
         end
       end
       finished.sort_by(&:first).map(&:last)

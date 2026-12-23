@@ -67,10 +67,11 @@ RSpec.describe AgentCouncil::Harnesses::OpenCodeHarness do
       expect(env['OPENCODE_DB']).to eq(File.join(dir, 'opencode.db'))
     end
 
-    it 'adds the scaffolding as an instructions file it writes to the scratch dir' do
-      expect(config['instructions'].size).to eq(1)
-      expect(File.dirname(config['instructions'].first)).to eq(dir)
-      expect(File.read(config['instructions'].first)).to eq(AgentCouncil::Harnesses.scaffold_text)
+    it 'adds the shared scaffolding template as an instructions file' do
+      expect(config['instructions']).to eq([AgentCouncil::Harnesses::SCAFFOLD_PATH])
+      expect(File.read(config['instructions'].first, encoding: 'UTF-8'))
+        .to eq(AgentCouncil::Harnesses.scaffold_text)
+      expect(Dir.children(dir)).to be_empty
     end
 
     it 'denies edits, withholding the file-editing tools, and nothing else' do

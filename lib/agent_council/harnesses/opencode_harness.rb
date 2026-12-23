@@ -18,11 +18,6 @@ module AgentCouncil
     class OpenCodeHarness < Harness
       NAME = 'opencode'
 
-      # The scaffolding file env writes into the scratch dir: OpenCode reads
-      # extra system-prompt text only from files its config's instructions
-      # name.
-      SCAFFOLD_FILE = 'agent-council-scaffold.md'
-
       # Invocation for one agent. The substantive prompt is not part of
       # argv; opencode run reads it from stdin. Unlike Claude Code's and
       # Codex's, the provider is passed: OpenCode takes provider/model.
@@ -63,13 +58,10 @@ module AgentCouncil
       #     (so not in usage);
       #   - snapshots off, so the project's files aren't copied into
       #     OpenCode's data dir.
-      # Writes the scaffolding file into scratch_dir.
       def self.env(scratch_dir)
-        scaffold = File.join(scratch_dir, SCAFFOLD_FILE)
-        File.write(scaffold, Harnesses.scaffold_text)
         deny = { 'edit' => 'deny' }
         scratch = { 'external_directory' => { File.join(scratch_dir, '*') => 'allow' } }
-        config = { 'instructions' => [scaffold], 'permission' => deny,
+        config = { 'instructions' => [Harnesses::SCAFFOLD_PATH], 'permission' => deny,
                    'agent'        => { AGENT   => { 'permission' => deny.merge(scratch) },
                                        'title' => { 'disable' => true } },
                    'snapshot'     => false, 'experimental' => { 'continue_loop_on_deny' => true } }

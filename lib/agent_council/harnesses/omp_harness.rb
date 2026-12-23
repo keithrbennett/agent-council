@@ -48,7 +48,7 @@ module AgentCouncil
           '--no-pty',         # non-interactive bash execution
           '--tools', TOOLS,
           '--model', "#{provider}/#{model}",
-          '--append-system-prompt', Harnesses.scaffold_text
+          '--append-system-prompt', Harnesses::SCAFFOLD_PATH
         ]
       end
 

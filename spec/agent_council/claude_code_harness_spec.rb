@@ -59,9 +59,10 @@ RSpec.describe AgentCouncil::Harnesses::ClaudeCodeHarness do
       expect(argv).not_to include('--bare')
     end
 
-    it 'appends the shared scaffolding to the system prompt' do
-      expect(argv.last).to eq(AgentCouncil::Harnesses.scaffold_text)
-      expect(argv[-2]).to eq('--append-system-prompt')
+    it 'appends the shared scaffolding file to the system prompt' do
+      expect(argv[-2]).to eq('--append-system-prompt-file')
+      expect(argv.last).to eq(AgentCouncil::Harnesses::SCAFFOLD_PATH)
+      expect(File.read(argv.last, encoding: 'UTF-8')).to eq(AgentCouncil::Harnesses.scaffold_text)
     end
   end
 

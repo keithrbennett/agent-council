@@ -52,4 +52,9 @@ RSpec.describe 'agent-council.gemspec' do
       .to output(/`git ls-files` listed no files; commit or add them before building/)
       .to_stderr_from_any_process
   end
+
+  it 'packages lib/agent_council/templates/scaffold.md in the live checkout' do
+    spec = Gem::Specification.load(File.join(project_root, 'agent-council.gemspec'))
+    expect(spec.files).to include('lib/agent_council/templates/scaffold.md')
+  end
 end

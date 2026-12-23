@@ -310,6 +310,22 @@ RSpec.describe AgentCouncil::Ps do
     expect(described_class.model_label(entry(argv.join(' '), argv))).to eq('my model')
   end
 
+  # When /proc is unavailable (e.g. macOS), ps splits on spaces; model and
+  # provider flags precede the scaffold file path, so spaces in the gem
+  # install path must not disturb model_label.
+  it 'reads provider and model when SCAFFOLD_PATH contains spaces without /proc' do
+    spaced_path = '/Users/me/My Gems/agent-council/lib/agent_council/templates/scaffold.md'
+    stub_const('AgentCouncil::Harnesses::SCAFFOLD_PATH', spaced_path)
+    {
+      AgentCouncil::Harnesses::ClaudeCodeHarness => 'claude-sonnet-5-5',
+      AgentCouncil::Harnesses::PiHarness         => 'prov / glm-5',
+      AgentCouncil::Harnesses::OmpHarness        => 'prov / glm-5',
+    }.each do |harness, expected|
+      args = harness.argv('prov', expected.split(' / ').last).join(' ')
+      expect(described_class.model_label(entry(args))).to eq(expected)
+    end
+  end
+
   it "names an agent by its command when it isn't a harness's" do
     agent = described_class::Entry.new(5, 1, 5, 0, 0, 2048, 'node server.js')
     expect(described_class.agent_line(agent, nil,

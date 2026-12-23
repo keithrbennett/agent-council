@@ -92,6 +92,45 @@ RSpec.describe AgentCouncil::WorkerPool do
       expect(spawned).to eq([[:a, Integer(out)]])
     end
 
+    it 'delivers queued command entries to on_command on the main thread before spawning' do
+      events = []
+      pool.start do
+        pool.report_command({ 'agent_index' => 1, 'argv' => %w[sh -c true] })
+        pool.capture3({}, 'sh', '-c', 'echo $$', stdin_data: '', tag: :a)
+      end
+      pool.collect(
+        on_command: ->(entry) { events << [:command, Thread.current == Thread.main, entry] },
+        on_spawn:   ->(tag, _pid) { events << [:spawned, tag] }
+      )
+      expect(events).to eq([
+        [:command, true, { 'agent_index' => 1, 'argv' => %w[sh -c true] }],
+        %i[spawned a],
+      ])
+    end
+
+    it 'raises on an unexpected queued event kind' do
+      pool.instance_variable_get(:@events) << [:bogus, 1]
+      pool.start { :ok }
+      expect { pool.collect }.to raise_error(RuntimeError, /unexpected worker pool event: :bogus/)
+    end
+
+    it 'drains queued command entries without blocking and skips non-command events' do
+      queue = pool.instance_variable_get(:@events)
+      queue << [:spawned, :a, 123]
+      pool.report_command({ 'agent_index' => 1 })
+      queue << [:finished, 0]
+      pool.report_command({ 'agent_index' => 2 })
+
+      drained = []
+      pool.drain_commands { |entry| drained << entry }
+      expect(drained).to eq([{ 'agent_index' => 1 }, { 'agent_index' => 2 }])
+
+      # A second drain returns immediately with nothing left.
+      drained_again = []
+      pool.drain_commands { |entry| drained_again << entry }
+      expect(drained_again).to eq([])
+    end
+
     it 're-raises an exception from a worker' do
       pool.start { raise ArgumentError, 'boom' }
       expect { pool.collect }.to raise_error(ArgumentError, 'boom')

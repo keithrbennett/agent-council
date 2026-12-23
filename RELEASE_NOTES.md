@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Runs record harness launch commands in `commands.json`, and the shared
+  scaffolding lives in `scaffold.md`.** Each run directory now includes a
+  machine-readable `commands.json` capturing the constructed `argv` and
+  harness-added `env` overrides (never ambient `ENV` secrets) for every analyst
+  and consolidation, written as agents launch (with a Ctrl-C drain) and
+  appended on `--consolidate` when valid (warning without modifying missing,
+  unreadable, or invalid files). To keep commands compact, the read-only
+  scaffolding was extracted to `lib/agent_council/templates/scaffold.md` and
+  passed by path to Claude Code (`--append-system-prompt-file`), pi
+  (`--append-system-prompt`), OhMyPi (`--append-system-prompt`), and OpenCode
+  (`OPENCODE_CONFIG_CONTENT` `instructions`). Reserved run-dir names
+  (`reviews`, `run.json`, `commands.json`) are now rejected case-insensitively
+  at startup.
 - **Consolidated reports can recommend follow-up reviews and extract a
   ready-to-run next prompt.** For code, commit, PR, and documentation reviews,
   the consolidation template now includes a standalone

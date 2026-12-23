@@ -162,15 +162,26 @@ module AgentCouncil
   # pool: the WorkerPool to spawn the agent through, so Ctrl-C can stop it
   # (and its #collect can report the agent's pid, tagged with its label);
   # without one it's spawned untracked.
+  # on_command: optional callable notified with a command_entry hash right
+  # after argv and env are built and before the subprocess is spawned (when
+  # running in a pool, callers pass pool.method(:report_command) so the
+  # main thread writes commands.json).
   module_function def run_agent(agent, prompt, run_dir, file_prefix, index: nil, filename: nil, meta: {},
-    header: nil, pool: nil)
+    header: nil, pool: nil, on_command: nil)
+    command_reported = false
     harness_name = agent['harness'] if agent.is_a?(Hash)
     provider = agent['provider'] if agent.is_a?(Hash)
     model = agent['model'] if agent.is_a?(Hash)
     label = agent_label(harness_name, provider, model, index)
     # Config entries are validated at startup; this guards direct callers.
     if (error = entry_error(agent))
-      return [label, false, "config entry #{error}", nil, []]
+      detail = "config entry #{error}"
+      if on_command
+        command_reported = true
+        on_command.call(command_entry(agent, nil, nil,
+          index: index, consolidated_at: meta['consolidated_at'], error: detail))
+      end
+      return [label, false, detail, nil, []]
     end
 
     # Removed in the ensure below rather than via Dir.mktmpdir's block form,
@@ -181,6 +192,11 @@ module AgentCouncil
     scratch_dir = Dir.mktmpdir('agent-council-')
     argv = harness.argv(provider, model) + harness.prompt_argv(scratch_dir, prompt)
     env = agent_env(scratch_dir, harness)
+    if on_command
+      command_reported = true
+      on_command.call(command_entry(agent, argv, env,
+        index: index, consolidated_at: meta['consolidated_at']))
+    end
     stdin = harness.stdin_data(prompt)
     (stdout, stderr, status), elapsed = timed do
       if pool
@@ -243,7 +259,12 @@ module AgentCouncil
     File.write(File.join(run_dir, filename), content, mode: 'wx')
     [label, true, filename, usage, warnings]
   rescue => e
-    [label, false, failure_reason("#{e.class}: #{e.message}"), usage, Array(warnings)]
+    detail = failure_reason("#{e.class}: #{e.message}")
+    if on_command && !command_reported
+      on_command.call(command_entry(agent, nil, nil,
+        index: index, consolidated_at: meta['consolidated_at'], error: detail))
+    end
+    [label, false, detail, usage, Array(warnings)]
   ensure
     FileUtils.rm_rf(scratch_dir) if scratch_dir
   end
@@ -811,17 +832,28 @@ module AgentCouncil
   # raises.
   # analyst_runs: the run's run.json analyst entries, for the sources
   # table's durations and usage. failures: as for consolidation_prompt.
-  # pool: as for run_agent.
+  # pool: as for run_agent. on_command: as for run_agent; pre-spawn
+  # failures emit a null-argv error entry so commands.json['consolidations']
+  # stays aligned with run.json['consolidations'].
   module_function def run_consolidation(consolidator, original_prompt, run_dir, file_prefix,
-    meta: {}, prompt_path: nil, failures: [], analyst_runs: [], pool: nil)
+    meta: {}, prompt_path: nil, failures: [], analyst_runs: [], pool: nil, on_command: nil)
+    command_reported = false
+    consolidated_at = nil
+    report_cmd = ->(entry) do
+      command_reported = true
+      on_command&.call(entry)
+    end
     if (error = entry_error(consolidator))
-      return ['consolidator', false, "config entry #{error}", nil, nil, [], nil]
+      detail = "config entry #{error}"
+      report_cmd.call(command_entry(consolidator, nil, nil, error: detail))
+      return ['consolidator', false, detail, nil, nil, [], nil]
     end
 
     reports = collect_reports(File.join(run_dir, REVIEWS_DIR_NAME))
     if reports.empty?
-      return [agent_descriptor(consolidator), false,
-        "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}", nil, nil, [], nil]
+      detail = "no reports found in #{relative_path(File.join(run_dir, REVIEWS_DIR_NAME))}"
+      report_cmd.call(command_entry(consolidator, nil, nil, error: detail))
+      return [agent_descriptor(consolidator), false, detail, nil, nil, [], nil]
     end
 
     prompt = consolidation_prompt(original_prompt, reports, failures)
@@ -830,7 +862,8 @@ module AgentCouncil
     end
     # timestamp is the run's start; consolidated_at is this consolidation's,
     # which is later when done by --consolidate.
-    meta = meta.merge('role' => 'consolidator', 'consolidated_at' => iso_timestamp(Time.now),
+    consolidated_at = iso_timestamp(Time.now)
+    meta = meta.merge('role' => 'consolidator', 'consolidated_at' => consolidated_at,
       'sources' => reports.map(&:first))
     prompt_line = prompt_path ? "### Prompt: #{prompt_path}\n\n" : ''
     head = nil
@@ -839,11 +872,15 @@ module AgentCouncil
         "#{byline_table(meta.merge(run_fields), consolidator)}\n" \
         "#{sources_table(meta['sources'], source_runs)}"
     end
-    label, ok, detail, usage, warnings = run_agent(consolidator, prompt, run_dir, file_prefix,
+    run_agent_opts = {
       filename: consolidated_filename(file_prefix, consolidator, 'meta'),
       header:   header,
       meta:     meta,
-      pool:     pool)
+      pool:     pool,
+    }
+    run_agent_opts[:on_command] = report_cmd if on_command
+    label, ok, detail, usage, warnings = run_agent(consolidator, prompt, run_dir, file_prefix,
+      **run_agent_opts)
     warnings = Array(warnings)
     if ok
       labels = reports.map(&:first)
@@ -854,13 +891,18 @@ module AgentCouncil
         "Consolidated by: #{agent_descriptor(consolidator)}, #{meta['consolidated_at']}",
         ("Consolidator warnings: #{plain_line(warnings.join('; '))}" unless warnings.empty?)].compact
       protected_names = [meta['prompt_file'], meta['config_file'],
-        File.basename(ANALYST_FORMAT_PATH), RUN_FILENAME].compact
+        File.basename(ANALYST_FORMAT_PATH), RUN_FILENAME, COMMANDS_FILENAME].compact
       detail, meta_name, next_prompt_name = split_consolidated_report(run_dir, detail, file_prefix,
         consolidator, head, labels, info, protected_names: protected_names)
     end
     [label, ok, detail, usage, meta_name, warnings, next_prompt_name]
   rescue => e
-    [agent_descriptor(consolidator), false, failure_reason("#{e.class}: #{e.message}"), nil, nil, [], nil]
+    detail = failure_reason("#{e.class}: #{e.message}")
+    unless command_reported
+      report_cmd.call(command_entry(consolidator, nil, nil,
+        consolidated_at: consolidated_at, error: detail))
+    end
+    [agent_descriptor(consolidator), false, detail, nil, nil, [], nil]
   end
 
   module_function def relative_path(path)
@@ -947,6 +989,20 @@ module AgentCouncil
   # The run dir's machine-readable record of its analysts and consolidations.
   RUN_FILENAME = 'run.json'
 
+  # The run dir's machine-readable record of the constructed argv and
+  # harness-specific env overrides used to launch each analyst and
+  # consolidation.
+  COMMANDS_FILENAME = 'commands.json'
+
+  # Fixed names reserved inside a run dir (matched case-insensitively
+  # against copied prompt/config names so inputs never collide with
+  # agent-council's own outputs).
+  RESERVED_RUN_NAMES = {
+    REVIEWS_DIR_NAME  => "the run dir's subdirectory for analyst reports",
+    RUN_FILENAME      => "the run dir's machine-readable run record",
+    COMMANDS_FILENAME => "the run dir's harness command record",
+  }.freeze
+
   # A run.json entry for an agent's run_agent result and its elapsed
   # seconds: its report's path under dir (the run dir's reviews_dir for
   # analysts) on success, its error on failure. The harness is per entry,
@@ -991,14 +1047,15 @@ module AgentCouncil
   # Writes content to path by way of a temporary file beside it, renamed
   # into place, so a reader or a Ctrl-C never sees it half written and a
   # failed write leaves what was there before. The temporary file is
-  # removed if the write or rename fails, and the error raised.
+  # removed in ensure (including on Interrupt) unless the rename succeeded.
   module_function def atomic_write(path, content)
     temp = "#{path}.#{Process.pid}.tmp"
+    renamed = false
     File.write(temp, content)
     File.rename(temp, path)
-  rescue
-    FileUtils.rm_f(temp)
-    raise
+    renamed = true
+  ensure
+    FileUtils.rm_f(temp) unless renamed
   end
 
   # [analysts, consolidations] from a run dir's run.json, or nil if it is
@@ -1009,6 +1066,91 @@ module AgentCouncil
     lists if lists&.all?(Array)
   rescue SystemCallError, JSON::ParserError
     nil
+  end
+
+  # A commands.json entry for one analyst or consolidation launch. For a
+  # pre-spawn consolidation failure (where no harness process was started),
+  # argv and env are nil and error explains why, keeping
+  # commands.json['consolidations'] aligned with run.json['consolidations'].
+  module_function def command_entry(agent, argv, env, index: nil, consolidated_at: nil, error: nil)
+    entry = {
+      'agent_index'     => index,
+      'consolidated_at' => consolidated_at,
+      'harness'         => (Harnesses.name_of(agent) if agent.is_a?(Hash)),
+      'provider'        => (agent['provider'] if agent.is_a?(Hash)),
+      'model'           => (agent['model'] if agent.is_a?(Hash)),
+    }.compact
+    entry['argv'] = argv
+    entry['env'] = env
+    entry['error'] = error if error
+    entry
+  end
+
+  # Recursively coerces Strings to valid UTF-8 so JSON.pretty_generate
+  # cannot raise on invalid bytes in config values or paths.
+  module_function def scrub_json_value(value)
+    case value
+    when String
+      String.new(value, encoding: ENCODING).scrub
+    when Array
+      value.map { |item| scrub_json_value(item) }
+    when Hash
+      value.each_with_object({}) { |(k, v), out| out[scrub_json_value(k.to_s)] = scrub_json_value(v) }
+    else
+      value
+    end
+  end
+
+  # Writes the run dir's commands.json atomically. Analysts are ordered by
+  # agent_index; extra preserves any unknown top-level keys from an
+  # existing file (on --consolidate). Write failures are non-fatal and
+  # deduplicated per distinct warning message when warned is provided.
+  module_function def write_commands_file(run_dir, analysts, consolidations, extra: {}, warned: nil)
+    path = File.join(run_dir, COMMANDS_FILENAME)
+    ordered = analysts.sort_by.with_index do |entry, i|
+      idx = entry['agent_index'] if entry.is_a?(Hash)
+      sort_idx = idx.is_a?(Numeric) && !(idx.is_a?(Float) && idx.nan?) ? idx : Float::INFINITY
+      [sort_idx, i]
+    end
+    data = extra.merge('analysts' => ordered, 'consolidations' => consolidations)
+    atomic_write(path, "#{JSON.pretty_generate(scrub_json_value(data))}\n")
+  rescue SystemCallError, JSON::GeneratorError, EncodingError => e
+    message = "Could not write #{relative_path(path)}: #{e.message}"
+    return if warned&.include?(message)
+
+    warned << message if warned
+    warn message
+  end
+
+  # Reads a run dir's commands.json, returning a tagged status so
+  # --consolidate never overwrites a malformed, wrong-shape, or unreadable
+  # file and can warn accurately:
+  # - [:ok, data]        valid JSON object with Hash entries in 'analysts'
+  #                      (numeric or omitted 'agent_index') and 'consolidations'
+  # - [:missing]         commands.json does not exist
+  # - [:unreadable, msg] OS error reading the file (e.g. permissions)
+  # - [:invalid, reason] malformed JSON or unexpected top-level/entry shape
+  module_function def read_commands_file(run_dir)
+    path = File.join(run_dir, COMMANDS_FILENAME)
+    return [:missing] unless File.exist?(path)
+
+    data = JSON.parse(File.read(path, encoding: ENCODING))
+    unless data.is_a?(Hash) && data['analysts'].is_a?(Array) && data['consolidations'].is_a?(Array)
+      return [:invalid, 'expected a JSON object with analysts and consolidations arrays']
+    end
+
+    valid_analyst = ->(e) { e.is_a?(Hash) && (e['agent_index'].nil? || e['agent_index'].is_a?(Numeric)) }
+    unless data['analysts'].all?(&valid_analyst) && data['consolidations'].all?(Hash)
+      return [:invalid, 'expected hash entries with numeric or omitted agent_index']
+    end
+
+    [:ok, data]
+  rescue Errno::ENOENT
+    [:missing]
+  rescue SystemCallError => e
+    [:unreadable, e.message]
+  rescue JSON::ParserError, EncodingError => e
+    [:invalid, e.message]
   end
 
   # Runs the block; returns [block_result, elapsed_seconds] (monotonic clock).
@@ -1422,6 +1564,7 @@ module AgentCouncil
     prompt = File.read(prompt_path, encoding: ENCODING)
     abort "Prompt file is empty: #{prompt_path}" if prompt.empty?
     abort "Analyst format addendum missing: #{ANALYST_FORMAT_PATH}" unless File.file?(ANALYST_FORMAT_PATH)
+    abort "Agent scaffold missing: #{Harnesses::SCAFFOLD_PATH}" unless File.file?(Harnesses::SCAFFOLD_PATH)
     # All three are copied into the run dir under their own names, so a
     # shared name would leave one copy in place of another.
     copied_paths = { 'prompt' => prompt_path, 'config' => config_path, 'addendum' => ANALYST_FORMAT_PATH }
@@ -1431,8 +1574,11 @@ module AgentCouncil
         'since all three are copied into the run dir: ' \
         "#{copied_names.map { |role, name| "#{role} #{name}" }.join(', ')}"
     end
-    if (role = copied_names.key(REVIEWS_DIR_NAME))
-      abort "The #{role} can't be named #{REVIEWS_DIR_NAME}, the run dir's subdirectory for analyst reports"
+    copied_names.each do |role, name|
+      reserved, description = RESERVED_RUN_NAMES.find { |key, _| key.casecmp?(name) }
+      next unless reserved
+
+      abort "The #{role} can't be named #{name}, #{description}"
     end
     analyst_prompt = compose_analyst_prompt(prompt, File.read(ANALYST_FORMAT_PATH, encoding: ENCODING))
 
@@ -1491,6 +1637,20 @@ module AgentCouncil
     FileUtils.cp(ANALYST_FORMAT_PATH, run_dir)
     FileUtils.cp(config_path, run_dir)
 
+    analyst_commands = []
+    consolidation_commands = []
+    command_warnings = []
+    record_analyst_command = ->(entry) do
+      analyst_commands << entry if entry
+      write_commands_file(run_dir, analyst_commands, consolidation_commands, warned: command_warnings)
+    end
+    record_consolidation_command = ->(entry) do
+      consolidation_commands << entry if entry
+      write_commands_file(run_dir, analyst_commands, consolidation_commands, warned: command_warnings)
+    end
+    current_command_recorder = record_analyst_command
+    write_commands_file(run_dir, analyst_commands, consolidation_commands, warned: command_warnings)
+
     # A default config's path is absolute (resolve_config_path makes it
     # so), to show which of the defaults was picked up.
     puts
@@ -1509,10 +1669,11 @@ module AgentCouncil
         meta = report_meta.merge('agent_index' => index)
         (label, ok, detail, usage, warnings), elapsed = timed do
           run_agent(agent, analyst_prompt, reviews_dir, file_prefix,
-            index:  index,
-            meta:   meta,
-            header: ->(run_fields) { byline_table(meta.merge(run_fields), agent) },
-            pool:   pool)
+            index:      index,
+            meta:       meta,
+            header:     ->(run_fields) { byline_table(meta.merge(run_fields), agent) },
+            pool:       pool,
+            on_command: pool.method(:report_command))
         end
         [label, ok, detail, elapsed, usage, warnings]
       end
@@ -1521,7 +1682,8 @@ module AgentCouncil
     progress = ProgressPrinter.new(agents.size, display: display)
     results =
       begin
-        pool.collect(on_spawn: progress.method(:started)) do |label, ok, detail, elapsed, _usage, warnings|
+        pool.collect(on_spawn: progress.method(:started),
+          on_command: record_analyst_command) do |label, ok, detail, elapsed, _usage, warnings|
           duration = format_duration(elapsed)
           shown = display.fetch(label, label)
           line = ok ? "  ✓ #{duration}  #{shown}" : "  ✗ #{duration}  #{shown}\n      #{detail}"
@@ -1549,15 +1711,17 @@ module AgentCouncil
       failures = results.reject { |_, ok| ok }.map do |label, _, detail, _, _, warnings|
         [label, failure_with_warnings(detail, warnings)]
       end
+      current_command_recorder = record_consolidation_command
       entry = run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
-        meta: report_meta, prompt_path: prompt_path, failures: failures, analyst_runs: analyst_runs)
+        meta: report_meta, prompt_path: prompt_path, failures: failures, analyst_runs: analyst_runs,
+        on_command: record_consolidation_command)
       write_run_file(run_dir, analyst_runs, [entry])
       puts_consolidation_status(entry['ok'])
     end
 
     exit(failed.zero? ? 0 : 1)
   rescue Interrupt
-    exit_interrupted(pool)
+    exit_interrupted(pool, on_command: current_command_recorder)
   end
 
   # --consolidate RUN_DIR: runs the consolidator over an existing
@@ -1598,6 +1762,7 @@ module AgentCouncil
     unless File.file?(CONSOLIDATE_PROMPT_PATH)
       abort "Consolidation template missing: #{CONSOLIDATE_PROMPT_PATH}"
     end
+    abort "Agent scaffold missing: #{Harnesses::SCAFFOLD_PATH}" unless File.file?(Harnesses::SCAFFOLD_PATH)
 
     file_prefix = "#{fields['run_stamp']}_#{fields['query']}" # as in a normal run
     filename = consolidated_filename(file_prefix, consolidator)
@@ -1643,10 +1808,12 @@ module AgentCouncil
       "from #{reports.size} review#{'s' unless reports.size == 1}):"
     analysts, consolidations = read_run_file(run_dir)
     failures = missing_agents(config, reports, analysts)
+    record_consolidation_command = consolidation_command_recorder(run_dir)
     pool = WorkerPool.new(grace: INTERRUPT_GRACE_SECONDS)
     pool.trap_signals
     entry = run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
-      meta: meta, prompt_path: relative_path(prompt_path), failures: failures, analyst_runs: analysts || [])
+      meta: meta, prompt_path: relative_path(prompt_path), failures: failures,
+      analyst_runs: analysts || [], on_command: record_consolidation_command)
     # Added to the run's run.json. Without one (deleted, or unreadable),
     # none is written: a total covering only this consolidation would
     # pass for the run's.
@@ -1659,7 +1826,39 @@ module AgentCouncil
     puts_consolidation_status(entry['ok'])
     exit(entry['ok'] ? 0 : 1)
   rescue Interrupt
-    exit_interrupted(pool)
+    exit_interrupted(pool, on_command: record_consolidation_command)
+  end
+
+  # For --consolidate: returns a main-thread callback that appends a
+  # consolidation command entry to run_dir's commands.json, or warns up
+  # front and returns nil when commands.json is missing, unreadable, or
+  # invalid (never creating or overwriting a bad file).
+  module_function def consolidation_command_recorder(run_dir)
+    status, payload = read_commands_file(run_dir)
+    case status
+    when :ok
+      command_warnings = []
+      cmd_analysts = payload['analysts'].dup
+      cmd_consolidations = payload['consolidations'].dup
+      cmd_extra = payload.except('analysts', 'consolidations')
+      ->(entry) do
+        cmd_consolidations << entry if entry
+        write_commands_file(run_dir, cmd_analysts, cmd_consolidations,
+          extra: cmd_extra, warned: command_warnings)
+      end
+    when :missing
+      warn "No #{COMMANDS_FILENAME} in #{relative_path(run_dir)}, " \
+        "so this consolidation won't be recorded in one"
+      nil
+    when :unreadable
+      warn "Could not read #{relative_path(File.join(run_dir, COMMANDS_FILENAME))} " \
+        "(#{payload}), so this consolidation won't be recorded in it"
+      nil
+    when :invalid
+      warn "Invalid #{relative_path(File.join(run_dir, COMMANDS_FILENAME))} " \
+        "(#{payload}), so this consolidation won't be recorded in it"
+      nil
+    end
   end
 
   # The parsed YAML of config_path, aborting if it isn't valid YAML.
@@ -1681,12 +1880,18 @@ module AgentCouncil
   # Runs consolidator in pool, as the only agent it has running (options
   # are run_consolidation's), prints its result row and any warnings, and
   # returns its run.json entry (see run_entry).
-  module_function def run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix, **options)
+  module_function def run_and_show_consolidation(pool, consolidator, prompt, run_dir, file_prefix,
+    on_command: nil, **options)
     pool.start do
-      timed { run_consolidation(consolidator, prompt, run_dir, file_prefix, pool: pool, **options) }
+      timed do
+        run_consolidation(consolidator, prompt, run_dir, file_prefix,
+          pool:       pool,
+          on_command: (pool.method(:report_command) if on_command),
+          **options)
+      end
     end
     (label, ok, detail, usage, meta_name, warnings, next_prompt_name), elapsed =
-      pool.collect(on_spawn: method(:puts_spawned)).first
+      pool.collect(on_spawn: method(:puts_spawned), on_command: on_command).first
     puts format_result_table([[label, ok, detail, elapsed, usage]])
     puts warning_lines(warnings)
     if ok && next_prompt_name
@@ -1773,15 +1978,21 @@ module AgentCouncil
   end
 
   # After Ctrl-C (or another signal WorkerPool#trap_signals traps):
-  # stops pool's agents, if any, and dies by the signal.
-  module_function def exit_interrupted(pool)
+  # flushes any queued command entries, stops pool's agents, if any,
+  # flushes again once workers have joined, and dies by the signal.
+  module_function def exit_interrupted(pool, on_command: nil)
     report = -> do
       warn "\nInterrupted."
     rescue IOError, SystemCallError
       nil # e.g. the terminal hung up
     end
     if pool
+      if on_command
+        pool.drain_commands { |entry| on_command.call(entry) }
+        on_command.call(nil)
+      end
       pool.shutdown(&report)
+      pool.drain_commands { |entry| on_command.call(entry) } if on_command
       pool.exit_by_signal
     else # before any agent started; only a Ctrl-C can get here
       report.call

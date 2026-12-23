@@ -37,7 +37,7 @@ module AgentCouncil
           '--allowedTools', TOOLS,           # ...and pre-approved, since -p can't ask
           '--permission-mode', 'manual',     # the same for every user, whatever their defaultMode
           '--model', model,
-          '--append-system-prompt', Harnesses.scaffold_text
+          '--append-system-prompt-file', Harnesses::SCAFFOLD_PATH
         ]
       end
 

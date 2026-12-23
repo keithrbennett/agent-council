@@ -354,8 +354,10 @@ Agents are analyzers, not modifiers.
 
 The scaffolding appended to each agent's system prompt (or prepended to the user
 message for Antigravity, Copilot, Cursor Agent, and Meta Muse Code, §11;
-`Harnesses.scaffold_text` in `lib/agent_council/harnesses/scaffold.rb`, shared
-by every harness) states the rules agents get, and the README's [How it
+stored in `lib/agent_council/templates/scaffold.md` and exposed via
+`Harnesses::SCAFFOLD_PATH` and `Harnesses.scaffold_text` in
+`lib/agent_council/harnesses/scaffold.rb`, shared by every harness) states the
+rules agents get, and the README's [How it
 works](README.md#how-it-works-and-what-the-agents-are-told) section summarizes
 them. They are instructions, not enforced restrictions: each harness's tool
 limit (pi's `--tools` allowlist, which activates only the built-in, extension,
@@ -452,11 +454,13 @@ claude -p --output-format stream-json --verbose
        --tools Read,Grep,Glob,Bash --allowedTools Read,Grep,Glob,Bash
        --permission-mode manual
        --model MODEL
-       --append-system-prompt SCAFFOLDING
+       --append-system-prompt-file SCAFFOLD_PATH
 ```
 
-The flags were checked with Claude Code 2.1.325, and again with 2.1.327 and
-2.1.329 (and, for the comparison with pi's allowlist, pi 1.5.2):
+The flags were checked with Claude Code 2.1.325, 2.1.327, 2.1.329, and
+2.1.354 (`--append-system-prompt-file`, verified with a canary file; pi's
+file-path `--append-system-prompt` was verified with pi 1.8.0, and the
+allowlist comparison with pi 1.5.2):
 
 - `--tools` limits the built-in tools as pi's allowlist does: Edit and Write are
   absent, not merely refused.
@@ -640,7 +644,7 @@ started from an argv array (§9), with variables set by `OpenCodeHarness.env`:
 ```text
 opencode run --format json --agent build --model PROVIDER/MODEL
 OPENCODE_DB=<scratch>/opencode.db
-OPENCODE_CONFIG_CONTENT={"instructions":["<scratch>/agent-council-scaffold.md"],
+OPENCODE_CONFIG_CONTENT={"instructions":["<scaffold.md>"],
                          "permission":{"edit":"deny"},
                          "agent":{"build":{"permission":{"edit":"deny",
                                                          "external_directory":{"<scratch>/*":"allow"}}},
@@ -652,8 +656,9 @@ OPENCODE_CONFIG_CONTENT={"instructions":["<scratch>/agent-council-scaffold.md"],
 user's own value for it is replaced). What each setting is for (checked with
 opencode 1.19.6):
 
-- `instructions`: the scaffolding, as a file in the scratch dir, since OpenCode
-  has no option that appends to the system prompt.
+- `instructions`: the shipped scaffolding template
+  (`lib/agent_council/templates/scaffold.md`), since OpenCode has no option
+  that appends to the system prompt (canary-verified with opencode 1.19.6).
 - `permission.edit: deny`, globally and for `build`: withholds the file-editing
   tools by default, as the other harnesses withhold theirs (repeated for `build`
   because a per-agent permission comes after the global one). It is a default,
@@ -750,7 +755,7 @@ with the prompt on stdin:
 
 ```text
 omp -p --mode json --allow-home --no-session --no-title --no-lsp --no-pty \
-    --tools read,grep,glob,bash --model PROVIDER/MODEL --append-system-prompt <scaffolding>
+    --tools read,grep,glob,bash --model PROVIDER/MODEL --append-system-prompt <scaffold.md>
 ```
 
 - `--tools` requests only `read`, `grep`, `glob`, and `bash` from `omp`'s
@@ -767,9 +772,10 @@ omp -p --mode json --allow-home --no-session --no-title --no-lsp --no-pty \
   agents; `--no-pty` runs `bash` non-interactively.
 - `--model PROVIDER/MODEL` avoids both `omp`'s legacy `--provider` flag and
   bare-name fuzzy matching.
-- `--append-system-prompt` appends the shared read-only scaffolding; in `omp`,
-  passing this flag replaces any discovered user/project `APPEND_SYSTEM.md` file
-  rather than concatenating with it.
+- `--append-system-prompt` appends the shared read-only scaffolding from
+  `lib/agent_council/templates/scaffold.md` (canary-verified with `omp`
+  19.4.4); in `omp`, passing this flag replaces any discovered user/project
+  `APPEND_SYSTEM.md` file rather than concatenating with it.
 - `agent-council` passes neither `--approval-mode` nor `--auto-approve`, so tool
   approvals and shell restrictions follow `omp`'s effective config
   (`~/.omp/agent/config.yml` merged with any project-layer `.omp/config.yml`,
@@ -1042,9 +1048,13 @@ are:
 
 - **Inputs are copied into the run dir** (the prompt, config, and
   `analyst_format.md`, each under its own file name), so an analyst's inputs are
-  recoverable later. The orchestrator is versioned in git and deliberately not
-  copied; the harness and agent-council versions, the scaffolding text, and the
-  consolidation template are not recorded.
+  recoverable later. The prompt and config cannot use the reserved run-dir
+  names `reviews`, `run.json`, or `commands.json` (matched case-insensitively).
+  The orchestrator is versioned in git and deliberately not copied; the harness
+  and agent-council versions, the scaffolding file contents, and the
+  consolidation template are not copied into the run dir (though
+  `commands.json` records `SCAFFOLD_PATH` in `argv`/`env` for the file-based
+  harnesses, and Codex's inline `developer_instructions`).
 - **Only analysts' reports go in `reviews/`.** The consolidator's reports
   (normally a findings and a meta file) and the input copies sit at the run dir
   root.
@@ -1070,6 +1080,30 @@ are:
   tripping over the Markdown after it. So they go in one JSON file per run dir,
   readable by any language's standard library or `jq`; the byline table still
   shows a report's own duration and usage to its readers.
+- **Constructed harness launch commands go in `commands.json`.** Each run dir
+  gets a `commands.json` mirroring `run.json`'s `analysts` and `consolidations`
+  arrays, recording each invocation's constructed `argv` (bare executable in
+  `argv[0]`, not resolved `PATH`) and harness-added `env` overrides from
+  `agent_env` (never inherited `ENV`, which holds API keys; `Harness.env` must
+  never include secrets). Keeping it separate from `run.json` keeps `run.json`
+  compact while letting scripts inspect flags (such as future thinking levels)
+  and harness env settings across runs. `main` writes an initial empty file
+  when creating `run_dir`, and workers push `[:command, entry]` events to
+  `WorkerPool` right after building `argv` and `env` and before spawning, so
+  the main thread updates `commands.json` atomically as agents launch (with
+  `analysts` sorted by `agent_index`), drains queued command events on Ctrl-C,
+  and cleans up temp files in `atomic_write`'s `ensure`. Consolidation entries
+  share `run_consolidation`'s exact `consolidated_at` timestamp; pre-spawn
+  consolidation failures record `argv: null`, `env: null`, and `error` so
+  `consolidations` stays 1-to-1 aligned with `run.json`. On `--consolidate`,
+  `read_commands_file` checks the file up front, appending (preserving unknown
+  top-level keys) only when valid and warning without creating or touching a
+  missing, unreadable, or malformed file; like `run.json`, concurrent
+  `--consolidate` runs share a read-modify-write lost-update race. Recorded
+  paths are verbatim (so `SCAFFOLD_PATH` can include `$HOME`, and ephemeral
+  scratch paths are deleted when each agent exits), Codex still embeds its
+  ~1.6 KB TOML-escaped scaffold inline, and stdin/prompt-file harnesses
+  (`agy`, `copilot`, `cursor`, `muse`) cannot be replayed from `argv` alone.
 
 The optional consolidator (a top-level `consolidator:` entry in the
 config, with a harness, provider, and model like an agent's; §5) runs
@@ -1580,7 +1614,7 @@ lib/
     harnesses.rb         # harnesses by name (AgentCouncil::Harnesses)
     harnesses/
       harness.rb         # the base class every harness subclasses (Harness)
-      scaffold.rb        # the read-only scaffolding every harness gives agents
+      scaffold.rb        # SCAFFOLD_PATH and .scaffold_text for the read-only scaffolding
       pi_harness.rb      # pi-specific behavior (AgentCouncil::Harnesses::PiHarness)
       claude_code_harness.rb  # Claude Code-specific behavior (ClaudeCodeHarness)
       codex_harness.rb   # Codex-specific behavior (CodexHarness)
@@ -1593,6 +1627,7 @@ lib/
     templates/           # runtime data files (resolved via __dir__, shipped in the gem)
       consolidate_prompt.md  # instructions template for the consolidator
       analyst_format.md      # report-format addendum for analysts
+      scaffold.md            # shared read-only scaffolding for every agent
 spec/                    # RSpec; not shipped in the gem
 
 examples/                # pure, non-runtime samples (prompts/ and configs/ ship in the gem)

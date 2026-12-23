@@ -75,8 +75,11 @@ RSpec.describe AgentCouncil::Harnesses do
       'cursor' => 'org/m', 'muse' => 'org/m')
   end
 
-  # spawn takes String names and values.
-  it 'gives every harness an env that spawn accepts' do
+  # spawn takes String names and values, and commands.json persists
+  # agent_env verbatim, so harness overrides must stay within known
+  # non-secret keys (never credentials or API tokens).
+  it 'gives every harness a non-secret env that spawn accepts' do
+    allowed_keys = %w[CLAUDE_CODE_TMPDIR MUSE_NO_AUTO_UPDATE OPENCODE_DB OPENCODE_CONFIG_CONTENT]
     Dir.mktmpdir do |dir|
       described_class::BY_NAME.each_value do |harness|
         env = harness.env(dir)
@@ -84,6 +87,7 @@ RSpec.describe AgentCouncil::Harnesses do
         expect(env).to all(satisfy { |name, value|
           name.is_a?(String) && value.is_a?(String)
         })
+        expect(env.keys - allowed_keys).to be_empty
       end
     end
   end
@@ -128,6 +132,26 @@ RSpec.describe AgentCouncil::Harnesses do
 
   describe '.scaffold_text' do
     subject(:scaffold) { described_class.scaffold_text }
+
+    it 'reads a frozen UTF-8 copy of the shipped scaffold.md template' do
+      expect(File).to be_file(described_class::SCAFFOLD_PATH)
+      expect(scaffold).to eq(File.read(described_class::SCAFFOLD_PATH, encoding: 'UTF-8'))
+      expect(scaffold).to be_frozen
+      expect(scaffold.encoding).to eq(Encoding::UTF_8)
+    end
+
+    it 're-reads when SCAFFOLD_PATH is stubbed to a different file' do
+      Dir.mktmpdir do |dir|
+        first = File.join(dir, 'first.md')
+        second = File.join(dir, 'second.md')
+        File.write(first, "first scaffold\n")
+        File.write(second, "second scaffold\n")
+        stub_const('AgentCouncil::Harnesses::SCAFFOLD_PATH', first)
+        expect(described_class.scaffold_text).to eq("first scaffold\n")
+        stub_const('AgentCouncil::Harnesses::SCAFFOLD_PATH', second)
+        expect(described_class.scaffold_text).to eq("second scaffold\n")
+      end
+    end
 
     # Under Claude Code's sandbox the scratch dir itself is read-only, but
     # $TMPDIR (a dir inside it) is writable, so agents are sent there.

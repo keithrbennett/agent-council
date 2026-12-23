@@ -872,12 +872,25 @@ RSpec.describe AgentCouncil do
       end
     end
 
-    it 'aborts before creating a run dir when the prompt is named like the reviews dir' do
-      File.write('reviews', 'hi')
-      File.write('c.yml', YAML.dump('agents' => [pi_entry]))
-      expect { described_class.main(['reviews', 'c.yml']) }
+    it 'aborts before creating a run dir when the prompt is named like a reserved run file' do
+      %w[reviews REVIEWS run.json RUN.JSON commands.json Commands.JSON].each do |reserved|
+        File.write(reserved, 'hi')
+        File.write('c.yml', YAML.dump('agents' => [pi_entry]))
+        expect { described_class.main([reserved, 'c.yml']) }
+          .to raise_error(SystemExit)
+          .and output(/The prompt can't be named #{Regexp.escape(reserved)}/).to_stderr
+        expect(File).not_to exist('agent-council-reports')
+        File.delete(reserved)
+      end
+    end
+
+    it 'aborts before creating a run dir when the agent scaffold template is missing' do
+      File.write('p_prompt.md', 'hi')
+      File.write('config.yml', YAML.dump('agents' => [pi_entry]))
+      stub_const('AgentCouncil::Harnesses::SCAFFOLD_PATH', File.expand_path('missing-scaffold.md'))
+      expect { described_class.main(['p_prompt.md', 'config.yml']) }
         .to raise_error(SystemExit)
-        .and output(/The prompt can't be named reviews/).to_stderr
+        .and output(/Agent scaffold missing: .*missing-scaffold\.md/).to_stderr
       expect(File).not_to exist('agent-council-reports')
     end
 
@@ -1108,6 +1121,12 @@ RSpec.describe AgentCouncil do
       write_run
       stub_const("#{described_class}::CONSOLIDATE_PROMPT_PATH", File.expand_path('missing.md'))
       expect_abort(/Consolidation template missing: .*missing\.md/)
+    end
+
+    it 'aborts when the agent scaffold template is missing' do
+      write_run
+      stub_const('AgentCouncil::Harnesses::SCAFFOLD_PATH', File.expand_path('missing-scaffold.md'))
+      expect_abort(/Agent scaffold missing: .*missing-scaffold\.md/)
     end
 
     it 'aborts when the prompt copy is empty' do
@@ -1655,6 +1674,274 @@ RSpec.describe AgentCouncil do
         expect(described_class.read_run_file(dir)).to be_nil
         File.write(File.join(dir, 'run.json'), 'not json')
         expect(described_class.read_run_file(dir)).to be_nil
+      end
+    end
+  end
+
+  describe '.atomic_write' do
+    it 'removes the temporary file even when interrupted before rename' do
+      Dir.mktmpdir do |dir|
+        target = File.join(dir, 'commands.json')
+        allow(File).to receive(:rename).and_raise(Interrupt)
+        expect { described_class.atomic_write(target, "{}\n") }.to raise_error(Interrupt)
+        expect(Dir.children(dir)).to be_empty
+      end
+    end
+  end
+
+  describe '.command_entry' do
+    let(:agent) { { 'harness' => 'claude', 'provider' => 'anthropic', 'model' => 'claude-sonnet-5-5' } }
+
+    it 'builds an analyst entry with agent_index, argv, and env' do
+      entry = described_class.command_entry(agent, %w[claude -p], { 'TMPDIR' => '/tmp/x' }, index: 2)
+      expect(entry).to eq(
+        'agent_index' => 2,
+        'harness'     => 'claude',
+        'provider'    => 'anthropic',
+        'model'       => 'claude-sonnet-5-5',
+        'argv'        => %w[claude -p],
+        'env'         => { 'TMPDIR' => '/tmp/x' }
+      )
+    end
+
+    it 'builds a pre-spawn consolidation error entry with nil argv and env' do
+      entry = described_class.command_entry(agent, nil, nil,
+        consolidated_at: '2026-12-23T04:15:02+08:00', error: 'no reports found')
+      expect(entry).to eq(
+        'consolidated_at' => '2026-12-23T04:15:02+08:00',
+        'harness'         => 'claude',
+        'provider'        => 'anthropic',
+        'model'           => 'claude-sonnet-5-5',
+        'argv'            => nil,
+        'env'             => nil,
+        'error'           => 'no reports found'
+      )
+    end
+  end
+
+  describe '.write_commands_file and .read_commands_file' do
+    let(:run_dir) { Dir.mktmpdir }
+
+    after { FileUtils.remove_entry(run_dir) }
+
+    it 'orders analysts by agent_index, preserves extra keys, and scrubs invalid UTF-8' do
+      analysts = [
+        { 'agent_index' => 2, 'harness' => 'pi', 'provider' => 'p', 'model' => "m\xFF2".b,
+          'argv' => ['pi', "bad\xFE".b], 'env' => { 'TMPDIR' => '/tmp/2' } },
+        { 'agent_index' => 1, 'harness' => 'pi', 'provider' => 'p', 'model' => 'm1',
+          'argv' => ['pi'], 'env' => { 'TMPDIR' => '/tmp/1' } },
+      ]
+      consolidations = [{ 'consolidated_at' => '2026-12-23T04:15:02+08:00',
+                          'argv'            => ['claude'], 'env' => {} }]
+
+      described_class.write_commands_file(run_dir, analysts, consolidations, extra: { 'custom' => 42 })
+
+      expect(Dir.children(run_dir)).to eq(['commands.json'])
+      status, data = described_class.read_commands_file(run_dir)
+      expect(status).to eq(:ok)
+      expect(data['custom']).to eq(42)
+      expect(data['analysts'].map { |e| e['agent_index'] }).to eq([1, 2])
+      expect(data['analysts'].last['model']).to eq("m\uFFFD2")
+      expect(data['analysts'].last['argv']).to eq(['pi', "bad\uFFFD"])
+      expect(data['consolidations']).to eq(consolidations)
+    end
+
+    it 'warns non-fatally and deduplicates identical errors when warned is passed' do
+      warned = []
+      missing = File.join(run_dir, 'missing')
+      expect do
+        described_class.write_commands_file(missing, [], [], warned: warned)
+        described_class.write_commands_file(missing, [], [], warned: warned)
+      end.to output(satisfy { |err| err.scan(/Could not write .*commands\.json/).size == 1 }).to_stderr
+    end
+
+    it 'distinguishes missing, unreadable, and invalid files in read_commands_file' do
+      expect(described_class.read_commands_file(run_dir)).to eq([:missing])
+
+      File.write(File.join(run_dir, 'commands.json'), 'not json')
+      status, reason = described_class.read_commands_file(run_dir)
+      expect(status).to eq(:invalid)
+      expect(reason).to be_a(String)
+
+      File.write(File.join(run_dir, 'commands.json'), '{"analysts": {}, "consolidations": []}')
+      expect(described_class.read_commands_file(run_dir).first).to eq(:invalid)
+
+      [
+        '{"analysts": ["not-a-hash"], "consolidations": []}',
+        '{"analysts": [{"agent_index": "1"}], "consolidations": []}',
+        '{"analysts": [], "consolidations": [123]}',
+      ].each do |bad_entries|
+        File.write(File.join(run_dir, 'commands.json'), bad_entries)
+        expect(described_class.read_commands_file(run_dir).first).to eq(:invalid)
+      end
+
+      File.delete(File.join(run_dir, 'commands.json'))
+      Dir.mkdir(File.join(run_dir, 'commands.json'))
+      status, reason = described_class.read_commands_file(run_dir)
+      expect(status).to eq(:unreadable)
+      expect(reason).to be_a(String)
+    end
+
+    it 'sorts defensively when analysts contain non-Hash entries or non-numeric agent_index' do
+      weird = ['bad', { 'agent_index' => '1' }, { 'agent_index' => 1 }]
+      described_class.write_commands_file(run_dir, weird, [])
+      data = JSON.parse(File.read(File.join(run_dir, 'commands.json')))
+      expect(data['analysts'].first).to eq({ 'agent_index' => 1 })
+
+      expect { described_class.write_commands_file(run_dir, [{ 'agent_index' => Float::NAN }], []) }
+        .to output(/Could not write .*commands\.json/).to_stderr
+    end
+
+    it 'flushes an interrupted in-memory entry in exit_interrupted even when the queue is empty' do
+      described_class.write_commands_file(run_dir, [], [])
+      recorder = described_class.consolidation_command_recorder(run_dir)
+      entry = { 'harness' => 'pi', 'provider' => 'p', 'model' => 'm', 'argv' => %w[pi], 'env' => {} }
+
+      allow(described_class).to receive(:atomic_write).and_raise(Interrupt)
+      expect { recorder.call(entry) }.to raise_error(Interrupt)
+      expect(JSON.parse(File.read(File.join(run_dir, 'commands.json')))['consolidations']).to eq([])
+
+      allow(described_class).to receive(:atomic_write).and_call_original
+      pool = AgentCouncil::WorkerPool.new(grace: 0.1)
+      allow(pool).to receive(:exit_by_signal)
+      expect { described_class.exit_interrupted(pool, on_command: recorder) }
+        .to output(/\nInterrupted\./).to_stderr
+
+      expect(JSON.parse(File.read(File.join(run_dir, 'commands.json')))['consolidations']).to eq([entry])
+    end
+  end
+
+  describe '.run_agent with on_command' do
+    it 'reports the constructed command once before spawning, even when spawn fails' do
+      Dir.mktmpdir do |dir|
+        agent = { 'harness' => 'pi', 'provider' => 'p', 'model' => 'm' }
+        allow(Open3).to receive(:capture3).and_raise(Errno::EACCES, 'denied')
+        recorded = []
+
+        label, ok, detail, = described_class.run_agent(agent, 'prompt', dir, 'prefix',
+          index: 1, on_command: ->(entry) { recorded << entry })
+
+        expect([label, ok]).to eq(['#1 pi / p / m', false])
+        expect(detail).to include('Errno::EACCES')
+        expect(recorded.size).to eq(1)
+        expect(recorded.first['agent_index']).to eq(1)
+        expect(recorded.first['argv']).to eq(AgentCouncil::Harnesses::PiHarness.argv('p', 'm'))
+        expect(recorded.first['env'].keys).to eq(['TMPDIR'])
+      end
+    end
+
+    it 'emits a null-argv error entry when failing before argv/env are constructed' do
+      Dir.mktmpdir do |dir|
+        agent = { 'harness' => 'pi', 'provider' => 'p', 'model' => 'm' }
+        allow(Dir).to receive(:mktmpdir).and_raise(Errno::ENOSPC, 'no space')
+        recorded = []
+
+        _label, ok, detail, = described_class.run_agent(agent, 'prompt', dir, 'prefix',
+          index: 2, on_command: ->(entry) { recorded << entry })
+
+        expect(ok).to be(false)
+        expect(detail).to include('Errno::ENOSPC')
+        expect(recorded).to eq([{
+          'agent_index' => 2,
+          'harness'     => 'pi',
+          'provider'    => 'p',
+          'model'       => 'm',
+          'argv'        => nil,
+          'env'         => nil,
+          'error'       => detail,
+        }])
+      end
+    end
+
+    it 'emits a null-argv error entry on an invalid config entry' do
+      Dir.mktmpdir do |dir|
+        recorded = []
+        _label, ok, detail, = described_class.run_agent({}, 'prompt', dir, 'prefix',
+          index: 3, on_command: ->(entry) { recorded << entry })
+
+        expect(ok).to be(false)
+        expect(recorded.size).to eq(1)
+        expect(recorded.first.values_at('agent_index', 'argv', 'env', 'error'))
+          .to eq([3, nil, nil, detail])
+      end
+    end
+  end
+
+  describe '.run_consolidation with on_command' do
+    let(:consolidator) { { 'harness' => 'pi', 'provider' => 'zai', 'model' => 'glm-5.3' } }
+
+    it 'emits a null-argv error entry when no analyst reports exist' do
+      Dir.mktmpdir do |dir|
+        FileUtils.mkdir_p(File.join(dir, 'reviews'))
+        recorded = []
+        _label, ok, detail, = described_class.run_consolidation(consolidator, 'prompt', dir, 'prefix',
+          on_command: ->(entry) { recorded << entry })
+        expect(ok).to be(false)
+        expect(recorded).to eq([{
+          'harness'  => 'pi',
+          'provider' => 'zai',
+          'model'    => 'glm-5.3',
+          'argv'     => nil,
+          'env'      => nil,
+          'error'    => detail,
+        }])
+      end
+    end
+
+    it 'emits a null-argv error entry when the consolidator config entry is invalid' do
+      Dir.mktmpdir do |dir|
+        recorded = []
+        _label, ok, detail, = described_class.run_consolidation({}, 'prompt', dir, 'prefix',
+          on_command: ->(entry) { recorded << entry })
+        expect(ok).to be(false)
+        expect(recorded.size).to eq(1)
+        expect(recorded.first.values_at('argv', 'env', 'error')).to eq([nil, nil, detail])
+      end
+    end
+
+    it 'threads the exact consolidated_at timestamp into the reported command entry' do
+      Dir.mktmpdir do |dir|
+        reviews = File.join(dir, 'reviews')
+        FileUtils.mkdir_p(reviews)
+        File.write(File.join(reviews, 'a.md'),
+          described_class.with_front_matter({ 'provider' => 'p', 'model' => 'm' }, 'findings'))
+        allow(Time).to receive(:now).and_return(Time.new(2026, 12, 23, 4, 15, 2, '+08:00'))
+        allow(Open3).to receive(:capture3).and_return(['', 'boom', instance_double(Process::Status,
+          success?: false, signaled?: false, exitstatus: 1)])
+        recorded = []
+
+        described_class.run_consolidation(consolidator, 'prompt', dir, 'prefix',
+          on_command: ->(entry) { recorded << entry })
+
+        expect(recorded.size).to eq(1)
+        expect(recorded.first['consolidated_at']).to eq('2026-12-23T04:15:02+08:00')
+        expect(recorded.first['argv']).to eq(AgentCouncil::Harnesses::PiHarness.argv('zai', 'glm-5.3'))
+      end
+    end
+
+    it 'emits exactly one null-argv entry with consolidated_at when run_agent fails pre-spawn' do
+      Dir.mktmpdir do |dir|
+        reviews = File.join(dir, 'reviews')
+        FileUtils.mkdir_p(reviews)
+        File.write(File.join(reviews, 'a.md'),
+          described_class.with_front_matter({ 'provider' => 'p', 'model' => 'm' }, 'findings'))
+        allow(Time).to receive(:now).and_return(Time.new(2026, 12, 23, 4, 15, 2, '+08:00'))
+        allow(Dir).to receive(:mktmpdir).and_raise(Errno::ENOSPC, 'no space')
+        recorded = []
+
+        _label, ok, detail, = described_class.run_consolidation(consolidator, 'prompt', dir, 'prefix',
+          on_command: ->(entry) { recorded << entry })
+
+        expect(ok).to be(false)
+        expect(recorded).to eq([{
+          'consolidated_at' => '2026-12-23T04:15:02+08:00',
+          'harness'         => 'pi',
+          'provider'        => 'zai',
+          'model'           => 'glm-5.3',
+          'argv'            => nil,
+          'env'             => nil,
+          'error'           => detail,
+        }])
       end
     end
   end

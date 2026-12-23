@@ -57,9 +57,10 @@ RSpec.describe AgentCouncil::Harnesses::PiHarness do
       expect(argv).not_to include('--no-mcp')
     end
 
-    it 'appends the shared scaffolding to the system prompt' do
-      expect(argv[argv.index('--append-system-prompt') + 1])
-        .to eq(AgentCouncil::Harnesses.scaffold_text)
+    it 'appends the shared scaffolding file to the system prompt' do
+      path = argv[argv.index('--append-system-prompt') + 1]
+      expect(path).to eq(AgentCouncil::Harnesses::SCAFFOLD_PATH)
+      expect(File.read(path, encoding: 'UTF-8')).to eq(AgentCouncil::Harnesses.scaffold_text)
     end
   end
 

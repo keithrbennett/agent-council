@@ -61,7 +61,8 @@ module AgentCouncil
       # The variables the agent's process needs beyond TMPDIR, which
       # run_agent sets: String names, each with a String value; by default
       # none. It may write files into scratch_dir, which is removed after the
-      # agent finishes.
+      # agent finishes. Must never include secrets or credentials: agent_env
+      # is persisted to commands.json.
       def self.env(_scratch_dir)
         {}
       end

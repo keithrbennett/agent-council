@@ -41,9 +41,10 @@ RSpec.describe AgentCouncil::Harnesses::OmpHarness do
       expect(argv).not_to include('--auto-approve')
     end
 
-    it 'appends the shared scaffolding to the system prompt' do
-      expect(argv[argv.index('--append-system-prompt') + 1])
-        .to eq(AgentCouncil::Harnesses.scaffold_text)
+    it 'appends the shared scaffolding file to the system prompt' do
+      path = argv[argv.index('--append-system-prompt') + 1]
+      expect(path).to eq(AgentCouncil::Harnesses::SCAFFOLD_PATH)
+      expect(File.read(path, encoding: 'UTF-8')).to eq(AgentCouncil::Harnesses.scaffold_text)
     end
   end
 

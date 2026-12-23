@@ -239,12 +239,12 @@ models](#discovering-and-configuring-models).
   - for pi: the
     [`pi` CLI](https://github.com/earendil-works/pi)
     (`pi --version`), 1.0.4 or later (`pi-models` runs pi with
-    `--no-mcp`; tested with pi 1.3.0, 1.4.0, and 1.5.2, with agents' MCP
-    access checked with 1.5.2), with credentials for at least one provider
+    `--no-mcp`; tested with pi 1.3.0, 1.4.0, 1.5.2, and 1.8.0, with agents'
+    MCP access checked with 1.5.2), with credentials for at least one provider
     (several give more diverse viewpoints), configured through pi itself
     (see [pi's documentation][pi-docs]);
   - for Claude Code: the [`claude` CLI](https://code.claude.com/docs)
-    (`claude --version`; tested with 2.1.325, 2.1.327, and 2.1.329,
+    (`claude --version`; tested with 2.1.325, 2.1.327, 2.1.329, and 2.1.354,
     and earlier versions may lack flags agent-council passes),
     logged in or set up with an API key;
   - for Codex: the [`codex` CLI](https://developers.openai.com/codex/cli)
@@ -262,8 +262,8 @@ models](#discovering-and-configuring-models).
     passes), signed in interactively beforehand (e.g. a Google AI subscription,
     or API key / Vertex AI configured in `agy`);
   - for OhMyPi: the [`omp` CLI](https://github.com/can1357/oh-my-pi)
-    (`omp --version`; tested with 19.1.1, and earlier versions may lack
-    flags agent-council passes), with credentials for at least one
+    (`omp --version`; tested with 19.1.1 and 19.4.4, and earlier versions may
+    lack flags agent-council passes), with credentials for at least one
     provider (`omp login` or provider API key environment variables);
   - for GitHub Copilot: the [`copilot`
     CLI](https://docs.github.com/copilot/how-tos/copilot-cli)
@@ -1272,6 +1272,7 @@ agent-council-reports/
       analyst_format.md    # report-format addendum copy
       consolidated.yml     # config copy
       run.json             # every agent's outcome, duration, and token usage
+      commands.json        # constructed argv and harness env overrides per agent
       reviews/             # analyst reports
         2026-09-02-16-21-43_codebase-review_01_pi_opencode-go_glm-5.3.md
         2026-09-02-16-21-43_codebase-review_02_pi_opencode-go_kimi-k3.md
@@ -1385,6 +1386,25 @@ agent-council-reports/
   agents have no report. Reports are identified by their front matter,
   not by filename parsing, so `.md` files in `reviews/` without
   `provider` and `model` front matter are ignored.
+- The run dir's **`commands.json`** records the constructed launch command
+  (`argv` array) and harness-specific environment overrides (`env` hash —
+  only the variables `agent-council` sets, never ambient `ENV` secrets) for
+  every analyst and consolidation, in `analysts` (ordered by `agent_index`)
+  and `consolidations` (aligned 1-to-1 with `run.json`'s entries, carrying
+  the consolidated report's `consolidated_at` timestamp, or `argv: null`,
+  `env: null`, and `error` if an agent or consolidation failed before
+  launching a process). It is written as agents launch (so it can be inspected
+  while a run is in progress and after Ctrl-C) and updated on `--consolidate`;
+  a `--consolidate` on a run dir whose `commands.json` is missing, unreadable,
+  or malformed warns up front and leaves it untouched. Note that
+  `commands.json` is a launch record rather than a standalone replay script:
+  `argv` paths are verbatim (so the shipped `scaffold.md` path can contain
+  your home directory, and ephemeral scratch paths like `TMPDIR`,
+  `OPENCODE_DB`, and Muse's `--prompt-file` are removed when each agent
+  exits), Codex still includes its inline scaffolding string in `argv`, and
+  stdin/prompt-file harnesses (`agy`, `copilot`, `cursor`, `muse`) receive the
+  prompt outside `argv`. For OpenCode, inspect the embedded config JSON with:
+  `jq -r '(.analysts + .consolidations)[] | select(.harness == "opencode") | .env.OPENCODE_CONFIG_CONTENT | select(.) | fromjson' commands.json`.
 - Below the front matter, the orchestrator adds a metadata table summarizing its
   main fields, the agent's duration and token usage, and any warnings about the
   agent, such as tool calls Claude Code refused (for consolidated reports, under
@@ -1423,13 +1443,13 @@ agent-council-reports/
   and a warning says why.
 - The copied prompt, config, and report-format addendum keep an analyst's inputs
   recoverable after the fact. The harness and agent-council versions, the
-  scaffolding text (appended to the harness's system prompt, or prepended to the
-  user message for Antigravity, Copilot, Cursor Agent, and Muse Code), and the
-  consolidation template are not recorded.
+  scaffolding file contents (`lib/agent_council/templates/scaffold.md`), and
+  the consolidation template are not copied into the run dir.
 - The prompt and config copies keep their own file names (e.g.
   `single.yml`), so the prompt, the config, and `analyst_format.md` must
-  have different file names, and none can be named `reviews`; a run that
-  would break either rule stops before starting.
+  have different file names, and none can be named `reviews`, `run.json`, or
+  `commands.json` (matched case-insensitively); a run that would break either
+  rule stops before starting.
 
 Each run starts by printing its working directory (`Working Dir:`, which
 relative paths below are shown against), config, prompt, and run
@@ -1542,7 +1562,7 @@ your plan was used, always check your provider's billing or usage page.
 - Under pi, each agent runs as
   `pi -p --mode json --no-session
    --tools 'read,grep,find,ls,bash,codemode,mcp__*,tool_search,list_mcp_resources,list_mcp_resource_templates,read_mcp_resource'
-   --provider P --model M --append-system-prompt <scaffolding>`.
+   --provider P --model M --append-system-prompt <scaffold.md>`.
   - `--no-session` keeps agents independent: no conversation state leaks
     between ensemble members.
   - The MCP servers configured for pi start as in any pi session, and
@@ -1572,7 +1592,7 @@ your plan was used, always check your provider's billing or usage page.
   `claude -p --output-format stream-json --verbose --no-session-persistence
    --tools Read,Grep,Glob,Bash --allowedTools Read,Grep,Glob,Bash
    --permission-mode manual --model M
-   --append-system-prompt <scaffolding>`.
+   --append-system-prompt-file <scaffold.md>`.
   - `--no-session-persistence` keeps agents independent: no session is
     saved, to be resumed or to show up in your session list.
   - `--tools` limits the built-in tools to these four: `Bash` remains for
@@ -1645,7 +1665,7 @@ your plan was used, always check your provider's billing or usage page.
     warnings (`denied_actions`) are read from the terminal `result` event.
     [`DESIGN.md`](DESIGN.md) §11 and §13 have the details.
 - Under OhMyPi, each agent runs as
-  `omp -p --mode json --allow-home --no-session --no-title --no-lsp --no-pty --tools read,grep,glob,bash --model P/M --append-system-prompt <scaffolding>`,
+  `omp -p --mode json --allow-home --no-session --no-title --no-lsp --no-pty --tools read,grep,glob,bash --model P/M --append-system-prompt <scaffold.md>`,
   with the prompt on stdin.
   - `--tools` requests only `read`, `grep`, `glob`, and `bash` from
     `omp`'s built-ins (withholding all other built-ins unless auto-added
@@ -1723,8 +1743,9 @@ your plan was used, always check your provider's billing or usage page.
   them, not to run tests, builds, or similar commands, which can collide between
   concurrent analysts (as `examples/prompts/review-latest-commit-prompt.md` does
   for tests and linters); where such a command isn't permitted but would help,
-  the agent describes what it would run instead. The full text is
-  `scaffold_text` in `lib/agent_council/harnesses/scaffold.rb`;
+  the agent describes what it would run instead. The full text is in
+  `lib/agent_council/templates/scaffold.md` (loaded by
+  `Harnesses.scaffold_text` in `lib/agent_council/harnesses/scaffold.rb`);
   [`DESIGN.md`](DESIGN.md) §10 explains the rules.
 - Each agent gets its own disposable temp directory, as its `TMPDIR`, which the
   scaffolding tells it to use for scratch space, deleted when the agent finishes
