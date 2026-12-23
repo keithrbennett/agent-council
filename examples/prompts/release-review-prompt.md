@@ -6,7 +6,8 @@ works before or after a version bump. It is advisory and focuses on what
 requires judgment; automated CI, packaging, and pre-release scripts handle
 the mechanical checks.
 
-If the current working directory is not the root of a git repository, don't
+If the current working directory is not the repository root (check that
+`git rev-parse --show-toplevel` equals the current working directory), don't
 review it: report only that, naming the current directory.
 
 **DO NOT EDIT ANY FILES, CHANGE GIT STATE, BUILD PACKAGES, OR RUN RELEASE
@@ -27,7 +28,13 @@ commands).
      `lib/*/version.rb`, `package.json`, `pyproject.toml`, or `Cargo.toml`).
    - The top headings in the changelog or release notes (such as
      `RELEASE_NOTES.md`, `CHANGELOG.md`, or `HISTORY.md`).
-   - The previous release tag (`git tag --sort=-v:refname`), if any.
+   - The previous release tag: the latest release tag reachable from `HEAD`
+     (`git tag --merged HEAD --sort=-v:refname`, filtered to the project's
+     release-tag prefix/convention, excluding non-release tags and — when
+     checking a stable release — prerelease tags, and excluding any tag
+     pointing at `HEAD` or matching the current version if it is already
+     tagged). Note separately if `HEAD` is already tagged for the current
+     version.
    - Determine whether the version has been bumped: for example, the version
      file holds a release version not yet tagged and the release notes have a
      finalized, dated heading for that version matching the project's format
@@ -57,10 +64,14 @@ commands).
      prerelease conventions).
 5. **Check documentation and packaging against the changes:**
    - Review `README.md`, other user-facing docs, sample configs/prompts, and
-     CLI help output (you may run read-only help commands such as
-     `<executable> --help` to compare against the docs) for omissions,
-     inaccuracies, stale examples, or broken relative/anchor links introduced
-     by the changes.
+     CLI help output for omissions, inaccuracies, stale examples, or broken
+     relative/anchor links introduced by the changes. When checking CLI help,
+     run the checkout's own executable (for example via
+     `bundle exec exe/<name> --help` or `python -m <pkg> --help`), never a
+     `PATH`-installed copy as if it were the checkout's; if the checkout's
+     executable cannot run without building or installing, mark the
+     help-output comparison unverified and compare the documented flags
+     against the source instead.
    - Review the packaging manifest (such as `*.gemspec`, `package.json`,
      `pyproject.toml`, or `Cargo.toml`): confirm `summary`, `description`,
      dependencies, minimum runtime versions, metadata URLs, and any
@@ -84,10 +95,10 @@ commands).
   accepted risks or non-issues unless the changes make them worse or the
   reasoning no longer holds.
 - Verify claims directly against the repository; do not guess. Read-only
-  inspection commands (git log/diff/status, file reads, `--help` output) are
-  permitted; do not run test suites, builds, installs, package-registry
-  queries, or commands that call paid/remote services. Direct any temporary
-  output to `$TMPDIR`.
+  inspection commands (git log/diff/status, file reads, checkout CLI `--help`
+  output) are permitted; do not run test suites, builds, installs,
+  package-registry queries, or commands that call paid/remote services. Direct
+  any temporary output to `$TMPDIR`.
 
 ## Output
 
@@ -95,7 +106,8 @@ Start with a brief release-state summary:
 
 - **Latest commit:** full hash and subject
 - **Branch / upstream:** current branch and ahead/behind or clean/dirty state
-- **Previous release:** latest tag (or `none`)
+- **Previous release:** latest reachable prior release tag (or `none`; note
+  if `HEAD` is already tagged for the current version)
 - **Current version / bump status:** version in the version file and whether
   it appears bumped
 - **Target version:** bumped version or recommended next version
