@@ -19,7 +19,7 @@ Where a sample prompt exists, it's linked; the samples are in
   whether you're its reviewer, its author, the project's maintainer, or an
   outsider reviewing a PR in someone else's project
   ([`dnsruby-pull-221-prompt.md`](examples/prompts/dnsruby-pull-221-prompt.md)
-  is a one-line example).
+  is a minimal wrapper example).
 - A feature branch, or a range of commits, as a whole.
 - High-stakes changes: security-sensitive code, concurrency, migrations,
   money, public APIs, and large dependency upgrades.
@@ -67,7 +67,8 @@ Where a sample prompt exists, it's linked; the samples are in
 
 - Documentation against the code
   ([`review-docs-prompt.md`](examples/prompts/review-docs-prompt.md)).
-- Test coverage gaps, ranked by risk, with a fix prompt for each
+- Ruby test coverage gaps (via SimpleCov and cov-loupe), ranked by risk, with
+  a fix prompt for each
   ([`test-coverage-analysis-prompt.md`](examples/prompts/test-coverage-analysis-prompt.md)).
 - Security, error handling, performance, dependencies and licenses,
   portability, consistency, dead code, logging, accessibility, and
@@ -102,7 +103,7 @@ saved.
 
 - Picking a default model, from weeks of `run.json` files from real work.
 - Picking an ensemble: which models find things the others don't.
-- Recommending a provider-diverse ensemble for a task
+- Recommending a provider-diverse `pi`-harness ensemble for a task
   ([`recommend-model-ensemble-prompt.md`](examples/prompts/recommend-model-ensemble-prompt.md)).
 - Whether a premium model is worth its price for a given kind of task.
 - Trying a new model on your real work when it's released.
@@ -116,7 +117,8 @@ saved.
 - Finding out which listed models your plan actually covers, or
   sanity-checking that a configured harness, provider, and model can be
   reached with minimal token usage
-  ([`two-plus-two.md`](examples/prompts/two-plus-two.md)).
+  ([`two-plus-two.md`](examples/prompts/two-plus-two.md),
+  [`smoke-test-prompt.md`](examples/prompts/smoke-test-prompt.md)).
 
 ## Prompts and consolidation
 

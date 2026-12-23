@@ -7,8 +7,8 @@ requires judgment; automated CI, packaging, and pre-release scripts handle
 the mechanical checks.
 
 If the current working directory is not the repository root (check that
-`git rev-parse --show-toplevel` equals the current working directory), don't
-review it: report only that, naming the current directory.
+`git rev-parse --show-toplevel` equals `pwd -P`), don't review it: report only
+a `## Error` section naming the current directory.
 
 **DO NOT EDIT ANY FILES, CHANGE GIT STATE, BUILD PACKAGES, OR RUN RELEASE
 SCRIPTS** (such as version-bump, tagging, publishing, or pre-release check
@@ -29,7 +29,8 @@ commands).
    - The top headings in the changelog or release notes (such as
      `RELEASE_NOTES.md`, `CHANGELOG.md`, or `HISTORY.md`).
    - The previous release tag: the latest release tag reachable from `HEAD`
-     (`git tag --merged HEAD --sort=-v:refname`, filtered to the project's
+     (`git tag --merged HEAD --sort=-v:refname`, or `--sort=-creatordate` if
+     the project uses a non-semver tag scheme, filtered to the project's
      release-tag prefix/convention, excluding non-release tags and — when
      checking a stable release — prerelease tags, and excluding any tag
      pointing at `HEAD` or matching the current version if it is already
@@ -67,7 +68,8 @@ commands).
      CLI help output for omissions, inaccuracies, stale examples, or broken
      relative/anchor links introduced by the changes. When checking CLI help,
      run the checkout's own executable (for example via
-     `bundle exec exe/<name> --help` or `python -m <pkg> --help`), never a
+     `bundle exec exe/<name> --help` or
+     `PYTHONDONTWRITEBYTECODE=1 python -m <pkg> --help`), never a
      `PATH`-installed copy as if it were the checkout's; if the checkout's
      executable cannot run without building or installing, mark the
      help-output comparison unverified and compare the documented flags
@@ -81,7 +83,10 @@ commands).
 6. **Classify working-tree changes:**
    - For each modified or untracked file in `git status` (ignoring
      `agent-council-reports/`, which may not be gitignored), classify it as:
-     commit, ignore, delete, or expected for the release.
+     `commit` (part of this release), `ignore` (add to `.gitignore`),
+     `delete` (stray temporary file), or `expected` (normal local or
+     generated artifact not to commit), and include these classifications in
+     the checklist below.
 
 ## Scope and Verification
 
@@ -102,7 +107,8 @@ commands).
 
 ## Output
 
-Start with a brief release-state summary:
+Begin directly with `## Release Summary` (no `#` title or prose before the
+first `##` heading):
 
 - **Latest commit:** full hash and subject
 - **Branch / upstream:** current branch and ahead/behind or clean/dirty state
@@ -112,13 +118,14 @@ Start with a brief release-state summary:
   it appears bumped
 - **Target version:** bumped version or recommended next version
 
-Then present one prioritized checklist, with items needing attention first:
+Next, under `## Checklist`, present one prioritized checklist (items needing
+attention first, including working-tree file classifications from Step 6):
 
-- `[ ]` **Needs action:** affected file/location, what is wrong or missing,
-  and what to do
+- `[ ]` **Needs action (`high` / `medium` / `low`):** affected file/location,
+  what is wrong or missing, and what to do
 - `[?]` **Needs maintainer decision:** the question and brief context
 - `[x]` **Verified:** brief evidence (files, diff, or command checked)
 
-End with the remaining steps from the project's release checklist (for
-example, `RELEASING.md`) in order, or a concise standard release sequence if
-the repository has no release checklist.
+End with `## Remaining Release Steps`, listing the remaining steps from the
+project's release checklist (for example, `RELEASING.md`) in order, or a
+concise standard release sequence if the repository has no release checklist.

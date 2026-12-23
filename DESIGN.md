@@ -1638,7 +1638,10 @@ examples/                # pure, non-runtime samples (prompts/ and configs/ ship
     project-name-prompt.md
     recommend-model-ensemble-prompt.md
     review-latest-commit-prompt.md
+    review-pull-request-prompt.md
+    dnsruby-pull-221-prompt.md
     review-docs-prompt.md
+    release-review-prompt.md
     test-coverage-analysis-prompt.md
   configs/
     single.yml
@@ -1656,8 +1659,8 @@ agent-council-reports/   # created on demand; gitignored in this repository
 
 Dev-only files (Gemfile, Rakefile, lint configs, CI workflows, `bin/setup`,
 `bin/setup-hooks`, `bin/pre-release-check`, `scripts/release/`,
-`hooks/pre-commit`) are omitted above. The gemspec's `spec.files` is the
-authority on what ships.
+`hooks/pre-commit`, `dev/`) are omitted above. The gemspec's `spec.files` is
+the authority on what ships.
 
 `lib/` stays shallow, without namespaces deeper than `harnesses/`
 (such as `lib/agent_council/services/...`) unless the project grows enough to

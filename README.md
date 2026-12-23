@@ -1000,10 +1000,10 @@ agent-council \
 ```
 
 - `examples/prompts/recommend-model-ensemble-prompt.md` — a reusable prompt for
-  recommending a provider-diverse model ensemble for a task (agents run
-  [`pi-models`](#occasional-utility-pi-models), which is on your `PATH` once the
-  gem is installed, and otherwise say they need a model list); its sample
-  code-review recommendation is in
+  recommending a provider-diverse `pi`-harness (`harness: pi`) model ensemble
+  for a task (agents run [`pi-models`](#occasional-utility-pi-models), which is
+  on your `PATH` once the gem is installed, or read a fallback model list
+  pasted into the prompt); its sample code-review recommendation is in
   [`examples/results/recommend-model-ensemble-code-review.md`](https://github.com/keithrbennett/agent-council/blob/main/examples/results/recommend-model-ensemble-code-review.md)
   (generated output, in the source repository only — not in the gem).
 - `examples/prompts/review-latest-commit-prompt.md` — a code-review prompt
@@ -1014,6 +1014,9 @@ agent-council \
   checks. Check out the PR first (`gh pr checkout <number>`) and run from
   that checkout; agents need an authenticated
   [`gh`](https://cli.github.com/) and read the PR through it.
+- `examples/prompts/dnsruby-pull-221-prompt.md` — a minimal wrapper example
+  showing how to point `review-pull-request-prompt.md` at a specific GitHub
+  pull request (run from a checkout of PR #221 with an authenticated `gh`).
 - `examples/prompts/review-docs-prompt.md` — a documentation review: checks
   the README, other Markdown files, help output, code comments, and samples
   against the code for accuracy, completeness, consistency, first-run
@@ -1025,7 +1028,7 @@ agent-council \
   tag, returning a prioritized checklist and the remaining release steps.
   Works before or after a version bump; run it from the repository being
   released.
-- `examples/prompts/test-coverage-analysis-prompt.md` — a line-coverage
+- `examples/prompts/test-coverage-analysis-prompt.md` — a Ruby line-coverage
   analysis organized by the logical parts of the system, with gaps ranked by
   risk and a ready-to-use prompt for each recommended fix. It reads
   SimpleCov's coverage data through

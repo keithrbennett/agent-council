@@ -3,8 +3,9 @@
 Review the documentation of the repository in the current working directory.
 Report only issues needing addressing. Do not make changes.
 
-If the current working directory is not the repository root, don't review
-it: report only that, naming the current directory.
+If the current working directory is not the repository root (check that
+`git rev-parse --show-toplevel` equals `pwd -P`), don't review it: report only
+a `## Error` section naming the current directory.
 
 Documentation includes the README, any other Markdown files, help and usage
 output, code comments that describe behavior, and sample files such as
@@ -15,7 +16,9 @@ Evaluate whether the documentation is:
 - **Accurate:** it matches what the code actually does. Check commands,
   flags, option names, method names, file names, paths, defaults, config
   keys, output formats, and version or prerequisite claims against the
-  code. Examples run as written and produce the output shown.
+  code. Read-only examples run as written and produce the output shown
+  (verify examples that write files, install software, or start services by
+  reading the code instead).
 - **Complete:** every user-facing feature, option, and behavior is
   documented, and nothing documented has been removed or renamed. Every
   setup step a command depends on is described or linked.
@@ -33,7 +36,8 @@ Evaluate whether the documentation is:
 - **Correctly linked:** relative links point to files that exist, and
   anchor links (`#section`) match a heading or explicit anchor in the
   target, both on the repository host and on the documentation site if
-  the project builds one.
+  the project builds one (verify site anchors statically from the source
+  Markdown and site config without building the site).
 
 ## Scope
 
@@ -54,6 +58,8 @@ Evaluate whether the documentation is:
   example, an MkDocs `include-markdown` stub that publishes a root file on
   the documentation site) are intentional; do not report them as
   incomplete.
+- If the repository has a `REVIEW_NOTES.md`, don't report issues it records as
+  accepted risks or non-issues, unless the reasoning no longer holds.
 
 ## Upcoming Release
 
@@ -73,27 +79,28 @@ Do not query package registries to check.
 
 Investigate thoroughly before reaching conclusions.
 
-You are permitted and encouraged to inspect files, run the program's help
-output, follow the documented steps and examples, and execute commands to
-confirm or refute what the documentation claims. Don't rely on a claim being
-plausible: check it. Don't install software, though: check installation
-steps by reading them against the code and packaging instead. Don't run
-test suites, builds, servers, or database tasks either. Don't run
-commands that call paid or remote services (such as AI models); check
-those steps by reading the code instead.
+You are permitted and encouraged to inspect files and run read-only commands
+(such as git inspection and the checkout's own CLI `--help` output — for
+example `bundle exec exe/<name> --help` or
+`PYTHONDONTWRITEBYTECODE=1 python -m <pkg> --help`, never a `PATH`-installed
+copy as if it were the checkout's) to confirm or refute what the documentation
+claims. Don't rely on a claim being plausible: check it. Do not install
+software, write or modify project files, run test suites, builds, servers, or
+database tasks, or run commands that call paid or remote services (such as AI
+models); verify those documented steps by reading the code, packaging, and
+config instead. Several agents may run this review concurrently, so keep
+commands lightweight and direct any temporary output to `$TMPDIR`.
 
-**DO NOT EDIT ANY CODE OR TRACKED FILES, AND DO NOT COMMIT.**
-
-Commands otherwise permitted here may generate temporary files; direct
-their output to your scratch directory (`$TMPDIR`) where the tool allows it.
-Avoid unnecessary modifications to the working tree.
+**DO NOT EDIT ANY CODE OR TRACKED FILES, CHANGE GIT STATE, OR COMMIT.**
 
 ## Report
 
-For each issue, identify the document and location, quote the problematic
-text, explain the problem and its impact on a reader, and propose replacement
-wording or a fix. Say how you verified it (for example, a command you ran or
-the code you compared against), or that it is unverified.
+Begin directly with `## Documentation Issues` (no `#` title or prose before the
+first `##` heading). For each issue, give a severity (`high`, `medium`, or
+`low`), identify the document and location, quote the problematic text, explain
+the problem and its impact on a reader, and propose replacement wording or a
+fix. Say how you verified it (for example, a command you ran or the code you
+compared against), or that it is unverified.
 
 Order issues by importance: first those that would mislead or block a
 reader, then omissions, then minor clarity problems.

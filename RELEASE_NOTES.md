@@ -65,6 +65,21 @@
   previous tag against release notes, version numbering, docs, CLI help,
   packaging manifests, and working-tree files — and outputs a prioritized
   checklist plus the remaining release steps.
+- **Sample prompts hardened for concurrency, portability, and consistent
+  report formatting.** Aligned `examples/prompts/` with `analyst_format.md`
+  (`##` opening headings), `scaffold.md` (light targeted tests, check-only
+  linters, `$TMPDIR`), and shared guardrails (`REVIEW_NOTES.md`, gitignored /
+  `agent-council-reports/` exclusions, `pwd -P` repo-root checks, and
+  `high`/`medium`/`low` severity labels); added default scoring weights to
+  `state-of-the-code-base-prompt.md`, a `Project-Specific Instructions`
+  section and runnable `gh` steps to `review-pull-request-prompt.md`,
+  cov-loupe unavailability and preamble fixes to
+  `test-coverage-analysis-prompt.md`, placeholder/fallback/`pi`-scope
+  clarifications to `recommend-model-ensemble-prompt.md`, narrowed read-only
+  verification to `review-docs-prompt.md`, reflog-based amend diffs to
+  `review-latest-commit-prompt.md`, and portable
+  `$AC_HOME`/`agent-council --gem-dir` path, PR-verification, URL, and README
+  listing fixes for `dnsruby-pull-221-prompt.md`.
 - **The review-latest-commit sample prompt focuses on substantive issues.**
   `examples/prompts/review-latest-commit-prompt.md` now instructs reviewers to
   focus on substantive issues (skipping contrived internal-API edge cases,

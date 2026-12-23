@@ -3,9 +3,6 @@
 Review the latest commit and any uncommitted changes.
 Report only issues needing addressing.
 
-Begin the report with the full hash and subject of the commit reviewed
-(from `git log -1 --format='%H %s'`).
-
 Evaluate whether the changes are:
 
 - Correct and complete.
@@ -31,18 +28,22 @@ solution would be appropriate.
   for an upcoming step as dead code.
 
 - Report issues in uncommitted changes separately from those in the commit.
-- If the commit was amended (`git reflog` shows `commit (amend)`
-  entries), an earlier version of it may already have been reviewed, and
-  the amendments are likely fixes from that review. Find the latest
-  earlier version whose content differs from `HEAD`'s: try
-  `git diff HEAD@{1} HEAD`, and if that is empty (an amend that changed
-  only the message, say), step back to `HEAD@{2}` and so on, using only
-  reflog entries for this commit's versions. Review what changed since
-  that version first and most closely, since fixes are where new defects
-  are most likely. Several amends may have followed the last review, so
-  a commit's earlier fixes may be outside that diff. The whole commit
-  stays in scope: report issues anywhere in it, including ones present
-  in earlier versions.
+- If the commit was amended (`git reflog --format='%gd %gs'` shows
+  `commit (amend):` entries at the top of the reflog), an earlier version of it
+  may already have been reviewed, and the amendments are likely fixes from that
+  review. Inspect `git reflog --format='%gd %H %gs'` and walk the top
+  consecutive `commit (amend):` entries together with the single immediately
+  preceding `commit:` or `commit (initial):` entry for this commit (stopping
+  right after that initial entry, or before any `checkout:`, `reset:`,
+  `rebase:`, or earlier commit's entries). Run `git diff <ref> HEAD` for each
+  earlier ref in order to find the latest earlier version whose tree differs
+  from `HEAD`'s (stepping past empty diffs such as message-only amends).
+  Review what changed in that `git diff <ref> HEAD` first and most closely,
+  since fixes are where new defects are most likely. Several amends may have
+  followed the last review, so earlier fixes may be outside that diff. If no
+  earlier version of this commit can be identified, review the whole commit
+  normally. The whole commit stays in scope: report issues anywhere in it,
+  including ones present in earlier versions.
 - Don't review or report on files that git ignores (check with
   `git check-ignore`), or on `agent-council-reports/` (agent-council's
   output, which may not be ignored). You may read ignored files for
@@ -68,12 +69,20 @@ change rather than the whole suite, and run them under one language
 version or interpreter, not several. If you suspect a defect specific
 to one version or interpreter, run only the relevant tests under it.
 
-**DO NOT EDIT ANY CODE OR TRACKED FILES.**
+**DO NOT EDIT ANY CODE OR TRACKED FILES, CHANGE GIT STATE, OR COMMIT.**
 
 Tests and linters that generate temporary files or coverage data are permitted
 (builds are not); direct their output to your scratch directory (`$TMPDIR`)
 where the tool allows it. Avoid unnecessary modifications to the working tree.
 
-For each issue, identify the affected file and location, explain the problem
-and its impact, and propose a fix. Say how you verified it (for example, a
-reproduction or a test run), or that it is unverified.
+## Report
+
+Begin directly with `## Commit Reviewed` (no `#` title or prose before the
+first `##` heading), giving the full hash and subject of the commit reviewed
+(from `git log -1 --format='%H %s'`).
+
+Then list issues under `## Issues` (most severe first), labeling each with a
+severity (`high`, `medium`, or `low`). For each issue, identify the affected
+file and location, explain the problem and its impact, and propose a fix. Say
+how you verified it (for example, a reproduction or a test run), or that it is
+unverified. If there are no issues, say so.

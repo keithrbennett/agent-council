@@ -1,49 +1,44 @@
 # Test Coverage Analysis by Logical Area Prompt
 
-Give this prompt to an AI coding agent from the root of your Ruby project. It
-uses cov-loupe to produce a report of line coverage organized by the logical
-parts of your system, down to individual classes and methods, and ranks the
-gaps by risk. It never asks for input, so it also works headless (e.g.
-`claude -p`, `codex exec`, CI).
+You are a senior engineer assessing the test suite of this Ruby project using
+cov-loupe. Produce a report of line coverage **organized by the logical parts
+of the system** (down to individual classes and methods), not just a per-file
+list, and rank the gaps by risk.
 
-**Requirement:** run your full test suite (every suite that feeds SimpleCov)
-first, make sure it passes, and don't change source or test files until the
-analysis finishes. The prompt does not run tests; it reads the coverage file
-that run left and refuses to start if that file looks out of date. This lets
-several agents run it concurrently against the same coverage data.
+**User prerequisite (already performed before this run):** the user ran the
+full, passing test suite (every suite that feeds SimpleCov) and left the
+resulting coverage file in place. **Do not run tests**, and stop with an error
+if the coverage file is missing or looks out of date.
 
----
+## Unattended Operation
 
-### Unattended Operation
+This prompt runs unattended (interactively or headless, e.g. `claude -p`,
+`codex exec`, CI). Never stop to wait for input: when a precondition fails,
+stop with an error message instead. The invocation may name a different
+coverage file location.
 
-This prompt never asks the user anything, so it runs the same interactively or
-headless. Never stop to wait for input: when a precondition fails, stop with an
-error message instead. The invocation may name a different coverage file
-location.
-
-### Preconditions
+## Preconditions
 
 Before you begin the analysis:
 
-1. If your current working directory is not the project root (the output of
-   `git rev-parse --show-toplevel`), stop with an error that states your
-   current working directory and the expected root. Do not run the analysis.
-2. Always open the report by citing the most recent git commit at the time you
-   begin writing.
-3. If `git status` shows uncommitted changes, include them in the analysis:
-   analyze the working tree as it is, and list the `git status` details
-   immediately after the commit citation.
+1. If your current working directory is not the repository root (check that
+   `git rev-parse --show-toplevel` equals `pwd -P`), stop and report only a
+   `## Error` section stating your current working directory and the expected
+   root. Do not run the analysis.
+2. Open `## Executive Summary` by citing the most recent git commit
+   (`git log -1 --format='%H %s'`) at the time you begin writing.
+3. Check `git status` (excluding `agent-council-reports/`, which may not be
+   ignored). Still run Step 1's staleness checks: if any uncommitted source or
+   test change makes the coverage data stale, stop as Step 1 requires. If the
+   coverage data is current, analyze the working tree as it is and list the
+   `git status` details (marking untracked files) in `## Executive Summary`.
 4. Analyze the files git would consider part of the project: git-tracked files
    plus new files not yet added, excluding anything git ignores
-   (`git ls-files --cached --others --exclude-standard`). Mark the untracked
-   files in the `git status` details.
+   (`git ls-files --cached --others --exclude-standard`) and excluding
+   `agent-council-reports/`.
 
-----
+## Ground Rules
 
-- You are a senior engineer assessing the test suite of this project.
-- Your task is to produce a report of line coverage **organized by the logical
-  parts of the system**, not just a per-file list, and to judge where the gaps
-  actually matter.
 - Get every coverage number from cov-loupe. Do not read the coverage file
   directly, and do not estimate coverage by reading tests. Aggregating
   cov-loupe's per-line output into area totals is expected (see Step 4).
@@ -51,31 +46,35 @@ Before you begin the analysis:
   refused, use the CLI (`cov-loupe`, or `bundle exec cov-loupe` if it is in
   the Gemfile). Every command needs a subcommand, such as `list`; ask for
   JSON output (`-f J`). If the CLI rejects the subcommand because it is in
-  MCP mode (COV_LOUPE_OPTS can select it), put `-m cli` before the
-  subcommand. Say in the report which interface you used, and which
+  MCP mode (`COV_LOUPE_OPTS` can select it), put `-m cli` before the
+  subcommand. If neither the cov-loupe MCP server nor the CLI is available (or
+  both fail), stop and report only a `## Error` section naming the
+  command/tool and its failure — do not guess coverage numbers or produce a
+  partial report. Say in the report which interface you used, and which
   cov-loupe version.
 - cov-loupe's options, tool parameters, and field names differ between
   versions. The names below, such as `not_in_coverage_files`, are examples
   from one version; take the real ones from the MCP tool schemas or from
   `cov-loupe --help`, and from the output itself.
-- Use source and test files only to define the logical areas and to judge the
-  importance of uncovered code.
-- Do not run the test suite, and do not modify source files, test files, or
-  coverage output. Other agents may be running this analysis concurrently
-  against the same data. This is a read-only analysis: write no
-  files except in a temporary directory of your own outside the
-  project (see Step 4).
+- Read source and test files to define logical areas, inspect uncovered lines
+  in context, judge gap risk, and assess test quality — never to estimate
+  coverage percentages.
+- **DO NOT RUN THE TEST SUITE, EDIT CODE OR TRACKED FILES, CHANGE GIT STATE,
+  OR COMMIT.** Other agents may be running this analysis concurrently against
+  the same coverage data. Write no files except temporary scratch files inside
+  `$TMPDIR` (see Step 4).
 - Before recommending tests for uncovered code, check whether it is
-  intentionally excluded or untested: SimpleCov filters and `# :nocov:`
-  markers, and any project documentation or code comments explaining why.
+  intentionally excluded or untested: SimpleCov filters, `# :nocov:` markers,
+  `REVIEW_NOTES.md` (if present), and any project documentation or code
+  comments explaining why.
 
 ## Step 1: Verify the coverage data is current
 
 The user must run the full, passing test suite before this analysis. Verify
-what you can, and if any check below fails, stop with an error that names the
-failed check, gives the coverage file's path, size, and modification time (if
-it exists), and tells the user to rerun the full suite. Give only that
-error, not a report.
+what you can, and if any check below fails, stop and report only a `## Error`
+section that names the failed check, gives the coverage file's path, size, and
+modification time (if it exists), and tells the user to rerun the full suite.
+Do not produce a report.
 
 1. Find the SimpleCov configuration (`.simplecov`, `spec/spec_helper.rb`,
    `test/test_helper.rb`, or wherever the project starts SimpleCov) and the
@@ -84,14 +83,22 @@ error, not a report.
    must exist. Record its path, size in bytes, and modification time (in UTC)
    from the file system (e.g. `ls -l` or `stat`); this metadata is not coverage
    data, so reading it is allowed.
-2. Run the project totals (`project_coverage_totals` /
-   `cov-loupe totals`) and the file list (`project_coverage` /
-   `cov-loupe list`), each limited to the file globs from Step 2. The
-   output's staleness fields must report no problem: the timestamp status
-   must be ok, and the lists of files that are newer than the coverage
-   data, deleted, of mismatched length, unreadable, or skipped (e.g.
-   `newer_files`, `deleted_files`) must all be empty. These show whether
-   source files changed after the run.
+2. Derive the file globs matching the code SimpleCov is meant to measure from
+   its `cover` setting (formerly `track_files`) and its filters (typically
+   `lib/**/*.rb`, or `app/**/*.rb,lib/**/*.rb` for Rails; reused in Step 2).
+   Run the project totals (`project_coverage_totals` / `cov-loupe totals`) and
+   the file list (`project_coverage` / `cov-loupe list`), each limited to those
+   file globs. The output's staleness fields must report no problem: the
+   timestamp status must be ok, and the lists of files that are newer than the
+   coverage data, deleted, of mismatched length, unreadable, or skipped (e.g.
+   `newer_files`, `deleted_files`) must all be empty. Every staleness field
+   that is present must report no problem; if the installed cov-loupe version
+   omits any of these fields, supplement the missing check(s) on disk
+   (comparing source file modification times against the coverage file and
+   checking that every file reported by cov-loupe still exists): if any source
+   file is newer or missing, stop and report only `## Error` as above;
+   otherwise continue and note the fallback in `## Data Caveats`. These show
+   whether source files changed after the run.
 3. No test, fixture, or configuration file may be newer than the coverage file,
    since cov-loupe checks only source files. For example:
    `find spec test features Gemfile.lock .rspec .simplecov -newer <coverage file>`
@@ -188,9 +195,10 @@ and more tokens than a file-level rollup; that is the point.
    don't, find the overlap or orphaned lines and fix the map; state any
    remaining discrepancy.
 6. Keep the aggregation mechanical and reproducible. If you write a helper
-   script to sum the per-line rows, put it in a temporary directory of your
-   own outside the project (e.g. from `mktemp -d`, so concurrent agents don't
-   collide), feed it cov-loupe output only, and include it in the appendix.
+   script to sum the per-line rows, put it in a unique subdirectory under
+   `$TMPDIR` (e.g. `mktemp -d "${TMPDIR:-/tmp}/cov-loupe-XXXXXX"`, so
+   concurrent agents and standalone runs don't collide), feed it cov-loupe
+   output only, and include it in the appendix.
 
 ## Step 5: Examine the gaps
 
@@ -254,13 +262,14 @@ Keep this qualitative and evidence-based; cite test files and line numbers.
 
 ## Report
 
-The report should have the following structure:
+Begin your report directly with `## Executive Summary` (no `#` title, rule, or
+prose before the first `##` heading), and use the `##` sections below in order:
 
----
-
-### Executive Summary
-- Commit cited, cov-loupe interface used (MCP or CLI), and the results of the
-  Step 1 checks.
+## Executive Summary
+- Commit cited (`git log -1 --format='%H %s'`), any `git status` details
+  (excluding `agent-council-reports/`, marking untracked files), cov-loupe
+  interface used (MCP or CLI) and version, and the results of the Step 1
+  checks.
 - The coverage file's path (relative to the project root), size, and
   modification time (UTC), so readers can tell which test run the report
   describes.
@@ -269,14 +278,14 @@ The report should have the following structure:
 - A **one-line verdict** (e.g. *"Strong domain coverage; payment error
   handling is the main gap"*).
 
-### Area Map
+## Area Map
 The hierarchy of logical areas from Step 3, showing for each area its parent,
 its definition (file paths with line ranges and the code units they cover, or
 globs for whole files), and criticality with reason. Mark the partition level
 used for reconciliation and any overlapping cross-cutting areas. Explain why
 you carved the code this way.
 
-### Coverage by Area
+## Coverage by Area
 One table per hierarchy level that is worth showing, each sorted ascending by
 percentage:
 
@@ -289,7 +298,7 @@ belong to.
 Follow with a short interpretation of each area that stands out, positively or
 negatively, relative to its criticality.
 
-### Gap Analysis
+## Gap Analysis
 State how you chose what to examine. Then, for each gap from Step 5, grouped by
 area and ordered by risk:
 - File and uncovered line numbers (as reported by cov-loupe).
@@ -300,22 +309,22 @@ area and ordered by risk:
 - Recommendation: test to add (describe the scenario, not the code), code to
   delete, or "acceptable as is" with the reason.
 
-### Well-Tested Areas
+## Well-Tested Areas
 Areas where coverage and test quality are both strong, and the patterns
 worth repeating, with citations.
 
-### Test Quality Observations
+## Test Quality Observations
 The remaining findings from Step 6 (unit vs. integration balance, assertion
 strength, entry-point consistency, anti-patterns, infrastructure), with
 citations.
 
-### Data Caveats
+## Data Caveats
 Reliance on the user's assurance that the last run was the complete, passing
 suite; matching files not in the coverage data; branch coverage being out
 of scope; ambiguous line assignments at area boundaries; anything else that
 limits confidence in the numbers.
 
-### Prioritized Recommendations
+## Prioritized Recommendations
 A table of tasks, sorted by priority (highest first):
 
 | # | Task | Area | Importance (1–10) | Effort (S/M/L) | Priority | Expected improvement |
@@ -335,13 +344,12 @@ Briefly state the rule you used to combine importance and effort. After the
 table, give each task a ready-to-use prompt the user can give an AI assistant
 to implement it, keyed by its number.
 
-### Appendix: Commands Run
+## Appendix: Commands Run
 Every cov-loupe call (MCP tool name and arguments, or CLI command) and
 freshness check used to produce the numbers, plus any aggregation script, so the
 report can be reproduced.
 
----
-
-End the report by repeating the one-line verdict, or, if you stopped early,
-give only the error. A headless caller can then find the
-outcome without parsing the rest of your output.
+End the report (at the end of the final section) by repeating the one-line
+verdict, or, if you stopped early, output only the `## Error` section. A
+headless caller can then find the outcome without parsing the rest of your
+output.
